@@ -1,0 +1,440 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  ArrowUp,
+  ChefHat,
+  LogOut,
+  MessageSquareText,
+  Pause,
+  Play,
+  Plus,
+  ReceiptText,
+  ShieldAlert,
+  UserRound,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { WAITER_NAME } from "@/lib/config";
+import { ambient } from "@/lib/ambient";
+import { blockedReason, restaurants } from "@/lib/api";
+import { SKIN_TONES, usePrefs } from "@/lib/prefs";
+import { useApp } from "@/lib/store";
+import { browserVoiceOutput, type VoiceLang } from "@/lib/voice";
+import { useVoice } from "@/lib/voice-state";
+import { useVoiceInput } from "@/hooks/useVoiceInput";
+import { stopSpeaking, useVoiceOutput } from "@/hooks/useVoiceOutput";
+import { useWaiterState } from "@/hooks/useWaiterState";
+import { Logo } from "../brand";
+import { BillSlip } from "./BillSlip";
+import { CaptionBar } from "./CaptionBar";
+import { KitchenNotesDrawer } from "./KitchenNotesDrawer";
+import { KitchenWindow } from "./KitchenWindow";
+import { MenuBoard } from "./MenuBoard";
+import { MicButton, toggleMute } from "./MicButton";
+import { MicWave } from "./MicWave";
+import { ModeToggle, setMode } from "./ModeToggle";
+import { NotepadCart, NotepadPill } from "./NotepadCart";
+import { TranscriptDrawer } from "./TranscriptDrawer";
+import { WaiterCharacter } from "./WaiterCharacter";
+
+function togglePause() {
+  const paused = !useVoice.getState().paused;
+  if (paused) {
+    browserVoiceOutput.cancel();
+    useVoice.setState({ speaking: false, say: null, spokenAt: Date.now() });
+  }
+  useVoice.setState({ paused });
+}
+/** Space mutes the mic, T switches to typing, Esc stops the waiter. */
+function useShortcuts() {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = !!target?.closest("input, textarea, select, [contenteditable='true']");
+      if (event.key === "Escape") stopSpeaking();
+      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!useApp.getState().seated) return;
+      if (event.code === "Space" && !target?.closest("button, a, [role='button']")) {
+        event.preventDefault();
+        if (usePrefs.getState().mode === "voice") toggleMute();
+      } else if (event.key.toLowerCase() === "t")
+        setMode(usePrefs.getState().mode === "voice" ? "type" : "voice");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+}
+function useAmbience() {
+  const on = usePrefs((s) => s.ambient);
+  const seated = useApp((s) => s.seated);
+  const orderId = useApp((s) => s.activeOrder?.id);
+  useEffect(() => {
+    ambient.setMurmur(on && seated);
+    return () => ambient.setMurmur(false);
+  }, [on, seated]);
+  useEffect(() => {
+    if (orderId && usePrefs.getState().ambient) ambient.bell();
+  }, [orderId]);
+}
+
+function SceneHeader({ onTranscript, onNotes }: { onTranscript: () => void; onNotes: () => void }) {
+  const user = useApp((s) => s.user);
+  const logout = useApp((s) => s.logout);
+  const { ambient: sound, skin, voiceLang, update } = usePrefs();
+  return (
+    <header className="scene-top">
+      <Link to="/chat" className="brand-link" aria-label="Twiggy Genie home">
+        <Logo />
+      </Link>
+      <div className="scene-top-middle">
+        <KitchenWindow />
+      </div>
+      <nav aria-label="Scene tools">
+        <button type="button" className="scene-icon" aria-label="Kitchen notes" onClick={onNotes}>
+          <ChefHat size={19} />
+        </button>
+        <button type="button" className="scene-icon" aria-label="Transcript" onClick={onTranscript}>
+          <MessageSquareText size={19} />
+        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="scene-icon avatar" aria-label="Account and settings">
+              {(user?.name ?? "Food lover").slice(0, 1).toUpperCase()}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="scene-menu">
+            <DropdownMenuItem asChild>
+              <Link to="/orders">
+                <ReceiptText size={15} />
+                Orders
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link to="/profile">
+                <UserRound size={15} />
+                Profile
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuCheckboxItem
+              checked={sound}
+              onCheckedChange={(checked) => {
+                ambient.unlock();
+                update({ ambient: checked });
+              }}
+            >
+              Restaurant sounds
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>I’ll speak in</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={voiceLang}
+              onValueChange={(value) => update({ voiceLang: value as VoiceLang })}
+            >
+              <DropdownMenuRadioItem value="en-IN">English / Hinglish</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="hi-IN">हिंदी</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>{WAITER_NAME}’s look</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={String(skin)}
+              onValueChange={(value) => update({ skin: Number(value) })}
+            >
+              {SKIN_TONES.map((tone, i) => (
+                <DropdownMenuRadioItem value={String(i)} key={tone}>
+                  <span className={`tone-swatch raju-skin-${i}`} />
+                  {tone}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link to="/login" onClick={logout}>
+                <LogOut size={15} />
+                Log out
+              </Link>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </nav>
+    </header>
+  );
+}
+
+/** Things floating around the waiter: his thought bubble, the red shield, sparkles. */
+function WaiterStage() {
+  const view = useWaiterState();
+  const { state, longWait } = view;
+  const flash = useApp((s) => s.blockedFlash);
+  const dismiss = useApp((s) => s.dismissBlocked);
+  const micLive = useVoice((s) => s.micLive);
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(dismiss, 5000);
+    return () => clearTimeout(timer);
+  }, [flash, dismiss]);
+  return (
+    <section className={`waiter-stage state-${state}`} aria-label={`${WAITER_NAME} at your table`}>
+      <div className="waiter-figure">
+        <WaiterCharacter view={view} />
+        <AnimatePresence>
+          {state === "thinking" && (
+            <motion.div
+              className="thought-bubble"
+              key="thought"
+              initial={{ opacity: 0, scale: 0.6, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.7 }}
+              transition={{ duration: 0.25 }}
+            >
+              {longWait ? "Checking the kitchen…" : "Hmm…"}
+            </motion.div>
+          )}
+          {flash && (
+            <motion.div
+              className="shield-chip"
+              role="alert"
+              key={flash.id}
+              initial={{ opacity: 0, scale: 0.8, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.25 }}
+            >
+              <ShieldAlert size={16} />
+              Blocked: {flash.reason}
+            </motion.div>
+          )}
+          {state === "celebrating" && (
+            <motion.div
+              className="sparkles"
+              key="sparkles"
+              aria-hidden="true"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              {Array.from({ length: 10 }, (_, i) => (
+                <span key={i} style={{ "--i": i } as React.CSSProperties}>
+                  ✦
+                </span>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {micLive && state === "listening" && <MicWave className="by-notepad" />}
+      </div>
+    </section>
+  );
+}
+
+function TypeDock() {
+  const { draft, setDraft, send, busy } = useApp();
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (draft.trim() && !busy) void send(draft);
+  };
+  return (
+    <form className="type-dock" onSubmit={submit}>
+      <input
+        aria-label={`Tell ${WAITER_NAME} what you’d like`}
+        placeholder={`Tell ${WAITER_NAME} what you’d like…`}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        autoComplete="off"
+      />
+      <button
+        type="submit"
+        className="send-button"
+        aria-label="Send message"
+        disabled={busy || !draft.trim()}
+      >
+        <ArrowUp size={20} />
+      </button>
+    </form>
+  );
+}
+
+function SpeaksToggle() {
+  const rajuSpeaks = usePrefs((s) => s.rajuSpeaks);
+  const update = usePrefs((s) => s.update);
+  return (
+    <label className="speaks-toggle">
+      <input
+        type="checkbox"
+        checked={rajuSpeaks}
+        onChange={(e) => {
+          browserVoiceOutput.unlock();
+          update({ rajuSpeaks: e.target.checked });
+        }}
+      />
+      {WAITER_NAME} speaks
+    </label>
+  );
+}
+
+function SceneDialogs() {
+  const { cart, replacement, replaceCart, keepCart, detail, setDetail, add, profile } = useApp();
+  return (
+    <>
+      <Dialog
+        open={!!replacement}
+        onOpenChange={(open) => {
+          if (!open) keepCart();
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>Start a new order?</DialogTitle>
+          <DialogDescription>
+            {WAITER_NAME} has dishes from{" "}
+            {restaurants.find((r) => r.id === cart.restaurantId)?.name} written down. Adding this
+            dish will replace them.
+          </DialogDescription>
+          <div className="dialog-actions">
+            <button className="secondary" onClick={keepCart}>
+              Keep current
+            </button>
+            <button className="primary" onClick={replaceCart}>
+              Replace order
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Drawer
+        open={!!detail}
+        onOpenChange={(open) => {
+          if (!open) setDetail(null);
+        }}
+      >
+        <DrawerContent className="detail-drawer">
+          {detail && (
+            <>
+              <img className="detail-image" src={detail.image} alt={detail.name} />
+              <DrawerTitle>{detail.name}</DrawerTitle>
+              <DrawerDescription>{detail.description}</DrawerDescription>
+              <p>
+                {restaurants.find((r) => r.id === detail.restaurantId)?.name} · ★{" "}
+                {detail.rating.toFixed(1)} · ₹{detail.price}
+              </p>
+              <p className="small muted">
+                Prep time: {detail.prepMinutes} min · Allergens:{" "}
+                {detail.allergens.join(", ") || "None listed"}
+              </p>
+              <button
+                className="primary full"
+                disabled={!!blockedReason(detail, profile)}
+                onClick={() => {
+                  if (add(detail)) {
+                    setDetail(null);
+                    toast.success("Added to your order");
+                  }
+                }}
+              >
+                Add to order <Plus size={16} />
+              </button>
+            </>
+          )}
+        </DrawerContent>
+      </Drawer>
+    </>
+  );
+}
+
+/** The restaurant table: the whole main experience. */
+export function Scene() {
+  const seated = useApp((s) => s.seated);
+  const userId = useApp((s) => s.user?.id);
+  const hasProps = useApp((s) => s.board.length > 0 || !!s.pending);
+  const mode = usePrefs((s) => s.mode);
+  const paused = useVoice((s) => s.paused);
+  const [ready, setReady] = useState(false);
+  const [transcript, setTranscript] = useState(false);
+  const [notes, setNotes] = useState(false);
+  useEffect(() => {
+    usePrefs.getState().load(userId ?? "guest");
+    setReady(true);
+  }, [userId]);
+  useVoiceOutput();
+  useVoiceInput();
+  useShortcuts();
+  useAmbience();
+  return (
+    <div
+      className={`scene mode-${mode} ${hasProps ? "has-props" : ""}`}
+      data-testid={ready ? "app-ready" : "app-loading"}
+    >
+      <div className="scene-bg" aria-hidden="true">
+        {Array.from({ length: 9 }, (_, i) => (
+          <span key={i} style={{ "--i": i } as React.CSSProperties} />
+        ))}
+      </div>
+      <SceneHeader onTranscript={() => setTranscript(true)} onNotes={() => setNotes(true)} />
+      <main className="scene-main">
+        <WaiterStage />
+        <div className="scene-props">
+          <NotepadCart />
+          <BillSlip />
+          <MenuBoard />
+        </div>
+      </main>
+      <div className="tablecloth" aria-hidden="true" />
+      <footer className="scene-foot">
+        <NotepadPill />
+        <CaptionBar />
+        <div className="scene-dock">
+          <ModeToggle />
+          {mode === "voice" ? <MicButton /> : <TypeDock />}
+          {mode === "type" && <SpeaksToggle />}
+          <div className="dock-side">
+            <button
+              type="button"
+              className="pause-button"
+              aria-pressed={paused}
+              onClick={togglePause}
+            >
+              {paused ? <Play size={15} /> : <Pause size={15} />}
+              <span className="max-[480px]:sr-only">
+                {paused ? `Resume ${WAITER_NAME}` : `Pause ${WAITER_NAME}`}
+              </span>
+            </button>
+          </div>
+        </div>
+      </footer>
+      {!seated && (
+        <button
+          type="button"
+          className="sit-down"
+          onClick={() => {
+            browserVoiceOutput.unlock();
+            ambient.unlock();
+            useApp.getState().sit();
+          }}
+        >
+          <span className="sit-down-card">
+            <span className="hello-pill">A TABLE FOR YOU</span>
+            <strong>Tap to sit down</strong>
+            <span>
+              {WAITER_NAME} will take your order by voice. Your browser will ask to use the
+              microphone.
+            </span>
+          </span>
+        </button>
+      )}
+      <TranscriptDrawer open={transcript} onOpenChange={setTranscript} />
+      <KitchenNotesDrawer open={notes} onOpenChange={setNotes} />
+      <SceneDialogs />
+    </div>
+  );
+}

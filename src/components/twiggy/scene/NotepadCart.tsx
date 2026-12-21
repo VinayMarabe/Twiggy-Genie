@@ -1,0 +1,103 @@
+import { ChevronDown, NotebookPen } from "lucide-react";
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
+import { WAITER_NAME } from "@/lib/config";
+import { useApp } from "@/lib/store";
+import { restaurants } from "@/lib/api";
+import { CartItems, Totals } from "../cart";
+
+function useOrderSummary() {
+  const cart = useApp((s) => s.cart);
+  const count = cart.items.reduce((n, i) => n + i.quantity, 0);
+  const subtotal = cart.items.reduce((n, i) => n + i.quantity * i.dish.price, 0);
+  return {
+    cart,
+    count,
+    subtotal,
+    label: `Order · ${count} ${count === 1 ? "item" : "items"} · ₹${subtotal}`,
+  };
+}
+function NotepadPage() {
+  const { cart, subtotal } = useOrderSummary();
+  const busy = useApp((s) => s.busy);
+  const send = useApp((s) => s.send);
+  const setCartOpen = useApp((s) => s.setCartOpen);
+  return (
+    <div className="notepad-page">
+      {cart.items.length ? (
+        <>
+          <p className="notepad-from">
+            {restaurants.find((r) => r.id === cart.restaurantId)?.name}
+          </p>
+          <CartItems />
+          <Totals subtotal={subtotal} />
+          <button
+            type="button"
+            className="primary full"
+            disabled={busy}
+            onClick={() => {
+              setCartOpen(false);
+              void send("That's all, bill please");
+            }}
+          >
+            Bring me the bill
+          </button>
+        </>
+      ) : (
+        <p className="notepad-empty">
+          Nothing written down yet. Tell {WAITER_NAME} what you fancy and he’ll note it here.
+        </p>
+      )}
+      <p className="notepad-promise">Nothing gets ordered without your say-so.</p>
+    </div>
+  );
+}
+/** The cart as the waiter's notepad: a collapsible panel beside him on large screens. */
+export function NotepadCart() {
+  const { label, cart } = useOrderSummary();
+  const open = useApp((s) => s.cartOpen);
+  const setOpen = useApp((s) => s.setCartOpen);
+  const stamp = cart.items.map((i) => `${i.dish.id}x${i.quantity}`).join();
+  return (
+    <section className={`notepad ${open ? "open" : ""}`} aria-label="Your order notepad">
+      <button
+        type="button"
+        className="notepad-tab"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <NotebookPen size={16} />
+        <span key={stamp} className="notepad-label">
+          {label}
+        </span>
+        <ChevronDown size={15} />
+      </button>
+      {open && <NotepadPage />}
+    </section>
+  );
+}
+/** On phones the notepad is a pill that opens a bottom sheet. */
+export function NotepadPill() {
+  const { label, cart } = useOrderSummary();
+  const open = useApp((s) => s.cartOpen);
+  const setOpen = useApp((s) => s.setCartOpen);
+  const stamp = cart.items.map((i) => `${i.dish.id}x${i.quantity}`).join();
+  return (
+    <>
+      <button type="button" className="notepad-pill" onClick={() => setOpen(true)}>
+        <NotebookPen size={16} />
+        <span key={stamp} className="notepad-label">
+          {label}
+        </span>
+      </button>
+      <Drawer open={open} onOpenChange={setOpen}>
+        <DrawerContent className="notepad-sheet">
+          <DrawerTitle>Your order</DrawerTitle>
+          <DrawerDescription className="sr-only">
+            The dishes {WAITER_NAME} has written down, and the total so far.
+          </DrawerDescription>
+          <NotepadPage />
+        </DrawerContent>
+      </Drawer>
+    </>
+  );
+}

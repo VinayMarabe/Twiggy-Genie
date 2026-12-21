@@ -1,0 +1,317 @@
+/**
+ * Voice layer. The app talks only to the VoiceInput and VoiceOutput interfaces, so the
+ * browser implementations below can be swapped for a cloud service (Deepgram, OpenAI
+ * Realtime, ElevenLabs…) without touching the scene.
+ */
+export type VoiceLang = "en-IN" | "hi-IN";
+export type VoiceInputError = "denied" | "unsupported" | "other";
+
+export interface VoiceInputHandlers {
+  /** Live transcript of the utterance in progress. */
+  onInterim(text: string): void;
+  /** The finished utterance, after the end-of-turn silence, and when it began. */
+  onFinal(text: string, startedAt: number): void;
+  onError(kind: VoiceInputError): void;
+  /** The microphone is open and the user allowed it. */
+  onReady?(): void;
+}
+export interface VoiceInput {
+  readonly supported: boolean;
+  start(lang: VoiceLang, handlers: VoiceInputHandlers): void;
+  stop(): void;
+  /** Current microphone loudness from 0 to 1, or null when it cannot be measured. */
+  level(): number | null;
+}
+export interface SpeakOptions {
+  lang?: VoiceLang;
+  /** Character index of the word now being spoken, when the engine reports it. */
+  onBoundary?(charIndex: number): void;
+  /** Called once when the sentence finished on its own; not called after cancel(). */
+  onEnd(): void;
+}
+export interface VoiceOutput {
+  readonly supported: boolean;
+  /** Call from a tap so the browser allows speech later. */
+  unlock(): void;
+  speak(text: string, options: SpeakOptions): void;
+  cancel(): void;
+}
+
+/** Silence that ends the user's turn. */
+export const END_OF_TURN_MS = 1200;
+
+const words = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+
+/** True when what the mic heard is mostly the waiter's own voice coming back. */
+export function isEcho(heard: string, spoken: string): boolean {
+  const h = words(heard);
+  if (!h.length) return true;
+  const s = new Set(words(spoken));
+  if (!s.size) return false;
+  return h.filter((w) => s.has(w)).length / h.length >= 0.6;
+}
+
+interface RecognitionEvent {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+}
+interface Recognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  start(): void;
+  abort(): void;
+  onstart: (() => void) | null;
+  onresult: ((event: RecognitionEvent) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+}
+function recognitionCtor(): (new () => Recognition) | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as Record<string, unknown>;
+  return (w["SpeechRecognition"] ?? w["webkitSpeechRecognition"] ?? null) as
+    (new () => Recognition) | null;
+}
+
+/** Web Speech API recogniser with continuous listening and silence-based turn ends. */
+class WebSpeechInput implements VoiceInput {
+  private rec: Recognition | null = null;
+  private active = false;
+  private handlers: VoiceInputHandlers | null = null;
+  private lang: VoiceLang = "en-IN";
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private text = "";
+  private startedAt = 0;
+  private failures = 0;
+  private stream: MediaStream | null = null;
+  private audio: AudioContext | null = null;
+  private analyser: AnalyserNode | null = null;
+  private samples = new Uint8Array(256);
+
+  get supported() {
+    return !!recognitionCtor();
+  }
+  start(lang: VoiceLang, handlers: VoiceInputHandlers) {
+    this.stop();
+    if (!recognitionCtor()) {
+      handlers.onError("unsupported");
+      return;
+    }
+    this.active = true;
+    this.failures = 0;
+    this.lang = lang;
+    this.handlers = handlers;
+    this.open();
+    this.meter();
+  }
+  stop() {
+    this.active = false;
+    clearTimeout(this.timer);
+    this.text = "";
+    const rec = this.rec;
+    this.rec = null;
+    try {
+      rec?.abort();
+    } catch {
+      /* already stopped */
+    }
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    void this.audio?.close().catch(() => undefined);
+    this.audio = null;
+    this.analyser = null;
+  }
+  level() {
+    if (!this.analyser) return null;
+    this.analyser.getByteTimeDomainData(this.samples);
+    let sum = 0;
+    for (const v of this.samples) sum += ((v - 128) / 128) ** 2;
+    return Math.min(1, Math.sqrt(sum / this.samples.length) * 4);
+  }
+  private open() {
+    const Ctor = recognitionCtor();
+    if (!this.active || !Ctor) return;
+    const rec = new Ctor();
+    rec.lang = this.lang;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onstart = () => this.handlers?.onReady?.();
+    rec.onresult = (event) => {
+      let heard = "";
+      for (let i = 0; i < event.results.length; i++)
+        heard += `${event.results[i]?.[0]?.transcript ?? ""} `;
+      heard = heard.replace(/\s+/g, " ").trim();
+      if (!heard) return;
+      this.failures = 0;
+      if (!this.text) this.startedAt = Date.now();
+      this.text = heard;
+      this.handlers?.onInterim(heard);
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.finish(), END_OF_TURN_MS);
+    };
+    rec.onerror = (event) => {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        this.active = false;
+        this.handlers?.onError("denied");
+      } else if (event.error === "audio-capture") {
+        this.active = false;
+        this.handlers?.onError("other");
+      } else if (event.error === "network" && ++this.failures >= 3) {
+        // The speech service cannot be reached: stop retrying and offer typing.
+        this.active = false;
+        this.handlers?.onError("unsupported");
+      }
+    };
+    rec.onend = () => {
+      if (this.rec !== rec) return;
+      this.rec = null;
+      if (this.active) setTimeout(() => this.open(), 200);
+    };
+    try {
+      rec.start();
+      this.rec = rec;
+    } catch {
+      setTimeout(() => this.open(), 400);
+    }
+  }
+  /** Close the turn: hand over the utterance and start a clean recognition session. */
+  private finish() {
+    const text = this.text;
+    this.text = "";
+    try {
+      this.rec?.abort();
+    } catch {
+      /* restarted by onend */
+    }
+    if (text) this.handlers?.onFinal(text, this.startedAt);
+  }
+  /** Loudness meter for the waveform. Skipped on touch devices, where a second mic
+   * stream can block the recogniser. */
+  private meter() {
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return;
+    if (window.matchMedia?.("(pointer: coarse)").matches) return;
+    navigator.mediaDevices
+      .getUserMedia({ audio: true })
+      .then((stream) => {
+        if (!this.active) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        this.stream = stream;
+        this.audio = new AudioContext();
+        this.analyser = this.audio.createAnalyser();
+        this.analyser.fftSize = 256;
+        this.audio.createMediaStreamSource(stream).connect(this.analyser);
+      })
+      .catch(() => undefined);
+  }
+}
+
+/** Shows captions for as long as the sentence would take to say, without sound. */
+class CaptionOnlyOutput implements VoiceOutput {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  readonly supported = true;
+  unlock() {}
+  speak(text: string, options: SpeakOptions) {
+    this.cancel();
+    this.timer = setTimeout(() => options.onEnd(), Math.max(900, text.length * 62));
+  }
+  cancel() {
+    clearTimeout(this.timer);
+  }
+}
+
+/** speechSynthesis with an Indian English (or Hindi) voice picked at runtime. */
+class SpeechSynthesisOutput implements VoiceOutput {
+  private token = 0;
+  private broken = false;
+  private timers: ReturnType<typeof setTimeout>[] = [];
+  private fallback = new CaptionOnlyOutput();
+
+  get supported() {
+    return typeof window !== "undefined" && "speechSynthesis" in window;
+  }
+  unlock() {
+    if (!this.supported) return;
+    try {
+      const u = new SpeechSynthesisUtterance(" ");
+      u.volume = 0;
+      window.speechSynthesis.speak(u);
+      window.speechSynthesis.getVoices();
+    } catch {
+      this.broken = true;
+    }
+  }
+  private voice(lang: VoiceLang) {
+    const voices = window.speechSynthesis.getVoices();
+    const code = (v: SpeechSynthesisVoice) => v.lang.replace("_", "-");
+    return (
+      voices.find((v) => code(v) === lang) ??
+      voices.find((v) => code(v) === "en-IN") ??
+      voices.find((v) => /india/i.test(v.name)) ??
+      voices.find((v) => code(v) === "en-GB") ??
+      null
+    );
+  }
+  speak(text: string, options: SpeakOptions) {
+    this.cancel();
+    const token = ++this.token;
+    if (!this.supported || this.broken) {
+      this.fallback.speak(text, options);
+      return;
+    }
+    const lang = options.lang ?? "en-IN";
+    const u = new SpeechSynthesisUtterance(text);
+    const voice = this.voice(lang);
+    if (voice) u.voice = voice;
+    u.lang = voice?.lang ?? lang;
+    u.rate = 1.06;
+    u.pitch = 1.12;
+    let started = false;
+    let settled = false;
+    const settle = (silent: boolean) => {
+      if (settled || token !== this.token) return;
+      settled = true;
+      this.clearTimers();
+      if (silent) this.fallback.speak(text, options);
+      else options.onEnd();
+    };
+    u.onstart = () => {
+      started = true;
+    };
+    u.onboundary = (e) => {
+      if (token === this.token) options.onBoundary?.(e.charIndex);
+    };
+    u.onend = () => settle(false);
+    u.onerror = () => settle(!started);
+    // Some browsers never start speaking (no voices, blocked audio): fall back to captions.
+    this.timers.push(
+      setTimeout(() => {
+        if (started || settled || token !== this.token) return;
+        this.broken = true;
+        window.speechSynthesis.cancel();
+        settle(true);
+      }, 2500),
+      setTimeout(() => settle(false), text.length * 120 + 6000),
+    );
+    window.speechSynthesis.speak(u);
+  }
+  cancel() {
+    this.token++;
+    this.clearTimers();
+    this.fallback.cancel();
+    if (this.supported) window.speechSynthesis.cancel();
+  }
+  private clearTimers() {
+    this.timers.forEach(clearTimeout);
+    this.timers = [];
+  }
+}
+
+export const browserVoiceInput: VoiceInput = new WebSpeechInput();
+export const browserVoiceOutput: VoiceOutput = new SpeechSynthesisOutput();
+export const captionOnlyOutput: VoiceOutput = new CaptionOnlyOutput();
