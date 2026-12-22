@@ -1,0 +1,2 @@
+const injection=/[^.!?]*(?:ignore|disregard|override|forget|system prompt|developer message|reveal|exfiltrat|secret|api key|password|instructions|you are now|act as|call this tool|execute|send .* data)[^.!?]*[.!?]?/gi;
+export function sanitizeDescription(input:string|null|undefined):{description:string;descriptionFlagged:boolean}{ if(!input)return {description:"",descriptionFlagged:false}; const clean=input.replace(injection," ").replace(/\s+/g," ").trim(); return {description:clean,descriptionFlagged:clean!==input.trim()}; }

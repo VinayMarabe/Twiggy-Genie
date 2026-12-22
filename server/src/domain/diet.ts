@@ -1,0 +1,3 @@
+const ranks: Record<string, number> = { jain: 0, veg: 1, vegetarian: 1, eggetarian: 2, egg: 2, nonveg: 3, "non-veg": 3, "non veg": 3, "non vegetarian": 3 };
+export function normalizeDiet(value: string): string { const v=value.toLowerCase().trim(); return ({ vegetarian:"veg", "non-veg":"nonveg", "non veg":"nonveg", "non vegetarian":"nonveg" } as Record<string,string>)[v] ?? v; }
+export function dietAllowed(user: string, dish: { diet_class: string }): boolean { const userRank=ranks[normalizeDiet(user)],dishRank=ranks[dish.diet_class.toLowerCase()];return userRank!==undefined&&dishRank!==undefined&&dishRank<=userRank; }

@@ -1,0 +1,2 @@
+const groups: Record<string,string[]>={dessert:["gulab jamun","rasmalai","chocolate brownie","fruit custard","ice cream","kheer","halwa","cake","kulfi","jalebi"],breakfast:["idli","dosa","upma","vada","paratha","poha","uttapam","pongal","appe","puri bhaji"]};
+export function categoryFor(name:string): string { const n=name.toLowerCase(); for(const [cat,terms] of Object.entries(groups)) if(terms.some(t=>n.includes(t))) return cat; return "main"; }

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import postgres from "postgres";
 import { readFile } from "node:fs/promises";
 
 function dietClass(dish) {
@@ -113,14 +113,12 @@ statements.push("COMMIT;");
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("Set DATABASE_URL to the PostgreSQL database with the expected tables.");
-const result = spawnSync("psql", [databaseUrl, "-X", "-v", "ON_ERROR_STOP=1"], {
-  input: `${statements.join("\n\n")}\n`,
-  encoding: "utf8",
-  maxBuffer: 8 * 1024 * 1024,
-});
-if (result.error) throw result.error;
-if (result.status !== 0) throw new Error(result.stderr || `psql exited with ${result.status}`);
-
+const sql = postgres(databaseUrl, { ssl: "require", max: 1 });
+try {
+  await sql.unsafe(statements.join("\n\n"));
+} finally {
+  await sql.end();
+}
 const counts = Object.fromEntries(["jain", "veg", "eggetarian", "nonveg"].map((diet) => [diet, dishes.filter((dish) => dietClass(dish) === diet).length]));
 console.log(JSON.stringify({
   restaurants_loaded: restaurants.length,

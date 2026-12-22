@@ -1,35 +1,19 @@
-# Twiggy Genie
+# Twiggy Genie API
 
-A frontend-first mock food-delivery experience: React, TypeScript, Tailwind CSS v4, shadcn/ui, Framer Motion, lucide-react, TanStack Query and Zustand. The platform's fixed TanStack Router implements `/`, `/chat`, `/login`, `/signup`, `/onboarding`, `/profile`, and `/orders` (instead of the spec's React Router).
+Independent Hono API for the Twiggy dataset. It uses the existing PostgreSQL tables `restaurants` and `dishes`, with the supporting tables `users`, `profiles`, `api_tokens`, `accounts`, `carts`, `cart_items`, `order_previews`, `orders` and `order_items` expected to be provisioned in the connected database. No database migration is included because Lovable manages schema changes.
 
-## Development
+## Run
 
-```sh
-bun install
-bun run dev
-bun run test --maxWorkers=2
-```
+Set `DATABASE_URL` in your environment (never commit it), then run `npm install` and `npm run dev` from this directory. The API listens on port 8787. `GET /health` checks connectivity.
 
-## Mock mode
+## Main endpoints
 
-No database, real authentication, payment, or LLM is used. The 25-dish, eight-restaurant catalog, profile, cart and orders are in memory. Reloading resets demo state. The home page opens the demo directly; login and signup screens simulate account flow. Seeded restaurant names, menu prices and delivery timings are fictional. Images use Unsplash with a gradient fallback.
+- `POST /api/eval/token` accepts `{ "profile": { "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 800 } }`.
+- Send the returned token as `Authorization: Bearer …` to `/api/me`, `/api/restaurants`, `/api/restaurants/:id/menu`, `/api/cart`, `/api/cart/items`, and `/api/orders`.
+- Add/set cart items with `{ "dishId": "D0001", "quantity": 2, "mode": "add" }`; set quantity to zero to remove.
+- Preview with `POST /api/orders/preview`, then place with `{ "confirmationId": "…", "acknowledgeOverBudget": true, "acknowledgeHighValue": true }`.
+- Order status events stream from `GET /api/orders/:id/events`.
 
-The mock checks allergens, diet, availability, single-restaurant carts, explicit confirmation, preview expiry, and extra acknowledgement above ₹2,000. Tracking advances every eight seconds. Peanut chikki, chicken for vegetarians, closed restaurants, and suspicious dessert restaurant text exercise the guardrail demos.
+ETA uses `prep_minutes + round(3 + 2 × km)` and a 6.3 km city-centroid fallback when profile coordinates are absent. `spicy` maps to spice level 4 or higher. Breakfast and dessert categories use name matches in `domain/categories.ts`.
 
-## Connect your own backend
-
-Set `VITE_API_BASE_URL` to your backend base URL and restart the preview. `src/lib/api.ts` defines `TwiggyApi` and the HTTP adapter. `src/lib/agent.ts` defines the discriminated `AgentEvent` stream; UI state consumes those events in `src/lib/store.ts`.
-
-HTTP contract (JSON bodies and responses use the exported types):
-
-- `POST /login`, `/signup`: `{ email, password }` → `User`
-- `POST /profile`: `Profile` → `Profile`
-- `POST /search`: `{ query, profile }` → `Dish[]`
-- `POST /preview`: `{ cart, profile }` → `OrderPreview`
-- `POST /orders`: `{ preview, profile, confirmed, acknowledged }` → `Order`
-- `GET /orders` → `Order[]`
-- `POST /orders/:id/cancel` → `Order`
-- `GET /orders/:id/events`: SSE `data: <Order JSON>\n\n`
-- `POST /agent`: `{ message, profile, cart }` → SSE `data: <AgentEvent JSON>\n\n`
-
-The endpoint contracts are proposed integration contracts, not existing services. Your backend must enforce every guardrail and provide production authentication. No API secret should be placed in a `VITE_` variable.
+The auth service uses a support `accounts` table for email/password login. The eval token endpoint is intended for the seeded demonstration profile flow. Because schema is Lovable managed, provision the listed support tables through Lovable before enabling this service against Supabase.
