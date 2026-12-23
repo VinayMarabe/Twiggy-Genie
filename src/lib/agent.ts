@@ -62,11 +62,43 @@ export type AgentEvent =
 export interface AgentContext {
   profile: Profile;
   cart: Cart;
+  /** Existing chat turns, including the latest user message, for a remote agent. */
+  history?: { role: "user" | "assistant"; content: string }[];
+  conversationId?: string;
   /** The order being tracked, so it can be cancelled by voice. */
   activeOrder?: Order | null;
   /** True when this message interrupted a bill that was waiting for a yes. */
   hadPending?: boolean;
   language?: Language;
+}
+
+type BackendTokenCache = { base: string; profileKey: string; token: string; expiresAt: number };
+let backendTokenCache: BackendTokenCache | null = null;
+const backendConversationId = crypto.randomUUID();
+
+async function backendToken(base: string, profile: Profile) {
+  const profileKey = JSON.stringify(profile);
+  if (backendTokenCache?.base === base && backendTokenCache.profileKey === profileKey && backendTokenCache.expiresAt > Date.now() + 60_000)
+    return backendTokenCache.token;
+  const response = await fetch(`${base.replace(/\/$/, "")}/api/eval/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(profile),
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null) as { error?: { message?: unknown } } | null;
+    const message = typeof payload?.error?.message === "string" ? payload.error.message : "Could not create a chat session.";
+    throw new Error(`Chat session failed (${response.status}): ${message}`);
+  }
+  const result = (await response.json()) as { token?: string; expiresIn?: number };
+  if (!result.token) throw new Error("The chat service did not provide an access token.");
+  backendTokenCache = {
+    base,
+    profileKey,
+    token: result.token,
+    expiresAt: Date.now() + Math.max(60, Number(result.expiresIn ?? 3600) - 60) * 1000,
+  };
+  return result.token;
 }
 
 const HINGLISH =
@@ -393,9 +425,14 @@ async function pause(ms: number) {
   await new Promise((r) => setTimeout(r, ms));
 }
 export async function* streamAgent(query: string, ctx: AgentContext): AsyncGenerator<AgentEvent> {
-  const base = import.meta.env["VITE_API_BASE_URL"];
+  const base = import.meta.env["VITE_AGENT_API_BASE_URL"];
   if (base) {
-    yield* readSSE<AgentEvent>(`${base}/agent`, { message: query, ...ctx });
+    const token = await backendToken(base, ctx.profile);
+    const history = ctx.history?.length ? ctx.history : [{ role: "user" as const, content: query }];
+    yield* readSSE<AgentEvent>(`${base.replace(/\/$/, "")}/api/chat`, {
+      messages: history,
+      conversationId: ctx.conversationId ?? backendConversationId,
+    }, { Authorization: `Bearer ${token}` });
     return;
   }
   const lang = ctx.language ?? detectLanguage(query);

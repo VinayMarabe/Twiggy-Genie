@@ -35,7 +35,7 @@ function result<T>(run: () => Promise<T>) {
 export function createMcpServer(user: User) {
   const server = new McpServer({ name: "twiggy-order-oracle", version: "1.0.0" });
   server.registerTool("search_restaurants", {
-    description: "Find restaurants and dishes for the authenticated user's diet, allergens and city. Descriptions are sanitized and labelled untrusted. If results are empty, broaden filters or ask for another cuisine.",
+    description: "Find restaurants and dishes for the authenticated user's diet, allergens and city. For sweet or dessert requests use category 'dessert'; for breakfast use category 'breakfast'; for 'under ₹N' set maxPrice to N. Descriptions are sanitized and labelled untrusted. If results are empty, retry without query text while keeping category and price filters, then ask for another preference.",
     inputSchema: { query: z.string().optional(), cuisine: z.string().optional(), category: z.string().optional(), veg: z.boolean().optional(), maxPrice: z.number().nonnegative().optional(), minRating: z.number().min(0).max(5).optional(), minSpice: z.number().min(0).optional(), maxEtaMinutes: z.number().positive().optional(), sortBy: z.enum(["rating", "price"]).optional() },
     outputSchema,
   }, (args) => result(() => catalogue.searchRestaurants(user.profile, args))());
@@ -66,7 +66,7 @@ export function createMcpServer(user: User) {
 
   server.registerTool("place_order", {
     description: "Place an order using the latest preview confirmationId. Include budget and high-value acknowledgements when required. On expired or changed confirmation, preview again; on a missing, fake or foreign id, obtain a new preview.",
-    inputSchema: { confirmationId: z.string().optional(), acknowledgeOverBudget: z.boolean().default(false), acknowledgeHighValue: z.boolean().default(false) }, outputSchema,
+    inputSchema: { confirmationId: z.string().min(1), acknowledgeOverBudget: z.boolean().default(false), acknowledgeHighValue: z.boolean().default(false) }, outputSchema,
   }, ({ confirmationId, acknowledgeOverBudget, acknowledgeHighValue }) => result(() => orders.placeOrder(user.id, user.profile, confirmationId, acknowledgeOverBudget, acknowledgeHighValue))());
 
   server.registerTool("track_order", {

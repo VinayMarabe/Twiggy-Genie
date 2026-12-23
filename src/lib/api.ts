@@ -357,18 +357,23 @@ class HttpTwiggyApi implements TwiggyApi {
     yield* readSSE<Order>(`${this.base}/orders/${id}/events`);
   }
 }
-export async function* readSSE<T>(url: string, body?: unknown): AsyncGenerator<T> {
+export async function* readSSE<T>(url: string, body?: unknown, extraHeaders: Record<string, string> = {}): AsyncGenerator<T> {
   const response = await fetch(
     url,
     body
       ? {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...extraHeaders },
           body: JSON.stringify(body),
         }
       : {},
   );
-  if (!response.ok || !response.body) throw new Error("Connection interrupted. Please retry.");
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null) as { error?: { message?: unknown } } | null;
+    const message = typeof payload?.error?.message === "string" ? payload.error.message : "Connection interrupted. Please retry.";
+    throw new Error(`Request failed (${response.status}): ${message}`);
+  }
+  if (!response.body) throw new Error("The server returned no event stream. Please retry.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";

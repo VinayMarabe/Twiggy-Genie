@@ -36,3 +36,25 @@ $token = (Invoke-RestMethod -Method Post http://localhost:8787/api/eval/token -C
 ```
 
 Run MCP Inspector from this directory with `npx @modelcontextprotocol/inspector`. In its UI, select Streamable HTTP, enter `http://localhost:8787/mcp`, and set the request header `Authorization` to `Bearer <token>` using the token above.
+
+## Genie chat endpoint
+
+`POST /api/chat` accepts `{ "messages": [{ "role": "user", "content": "..." }] }` and returns Server-Sent Events. It requires the same bearer token as the REST and MCP endpoints. SSE data events use `token`, `tool_call_start`, `tool_call_result`, `dish_cards`, `cart_preview`, `blocked`, `order_update`, and `done`; the final `done` payload contains input/output/total token usage and OpenRouter cost when supplied by the provider.
+
+The endpoint discovers the tool list from this server's `/mcp` endpoint on every chat request and executes model calls through that authenticated endpoint. `place_order` is omitted unless this conversation has a fresh preview followed by a new, explicit user confirmation. It also enforces per-user rate and request-size limits. CORS accepts only origins listed in `CORS_ORIGINS`.
+
+Set these values in the ignored `server/.env` file; keep the real API key out of the repository:
+
+```env
+OPENROUTER_API_KEY=your-real-key
+OPENROUTER_MODEL=provider/model-id
+AGENT_TEMPERATURE=0.1
+AGENT_MAX_STEPS=8
+AGENT_MAX_OUTPUT_TOKENS=256
+CHAT_RATE_LIMIT_PER_MIN=12
+CHAT_MAX_REQUEST_BYTES=32768
+CORS_ORIGINS=http://localhost:8080,http://127.0.0.1:8080
+MCP_BASE_URL=http://127.0.0.1:8787/mcp
+```
+
+Phase 2 uses Vercel AI SDK `ai@7.1.17` with `@openrouter/ai-sdk-provider@3.1.0`. The frontend remains on its local mock unless it is separately configured to call a backend chat endpoint.

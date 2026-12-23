@@ -116,6 +116,7 @@ interface AppState {
 export const useApp = create<AppState>((set, get) => {
   const spoke = new Set<string>();
   let filler: ReturnType<typeof setTimeout> | undefined;
+  const conversationId = crypto.randomUUID();
   const patch = (id: string, fn: (m: Message) => Message) =>
     set((s) => ({ messages: s.messages.map((m) => (m.id === id ? fn(m) : m)) }));
   /** Applies one agent event to the scene state; `id` is the transcript entry it belongs to. */
@@ -327,17 +328,35 @@ export const useApp = create<AppState>((set, get) => {
       const genie = { ...blank("genie"), streaming: true };
       set((s) => ({ messages: [...s.messages, user, genie], busy: true, emotion: "thinking" }));
       try {
+        const turns = get().messages
+          .filter((message) => message.text.trim().length > 0)
+          .map((message) => ({
+            role: (message.role === "user" ? "user" : "assistant") as "user" | "assistant",
+            content: message.text,
+          }));
+        const firstUserTurn = turns.findIndex((turn) => turn.role === "user");
+        const history = firstUserTurn < 0 ? [] : turns.slice(firstUserTurn).slice(-60);
         for await (const event of streamAgent(raw, {
           profile: get().profile,
           cart: get().cart,
           activeOrder: get().activeOrder,
           hadPending: !!pending,
           language,
+          history,
+          conversationId,
         }))
           apply(event, genie.id);
-      } catch {
+      } catch (error) {
         patch(genie.id, (m) => ({ ...m, error: true }));
-        for (const event of apologyEvents(language)) apply(event, genie.id);
+        if (import.meta.env["VITE_AGENT_API_BASE_URL"]) {
+          const message = error instanceof Error && error.name !== "TypeError"
+            ? error.message
+            : "I couldn't reach the chat backend. Check that it is running on port 8787, then try again.";
+          apply({ type: "blocked", reason: message }, genie.id);
+          apply({ type: "say", text: message, emotion: "apologetic", language, gesture: "scratch_head" }, genie.id);
+        } else {
+          for (const event of apologyEvents(language)) apply(event, genie.id);
+        }
       } finally {
         clearTimeout(filler);
         patch(genie.id, (m) => ({ ...m, streaming: false }));
