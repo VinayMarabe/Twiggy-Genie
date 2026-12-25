@@ -14,6 +14,7 @@ import { MotionConfig } from "framer-motion";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { useApp } from "../lib/store";
 
 function NotFoundComponent() {
   return (
@@ -132,6 +133,17 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      useApp.getState().logout(false);
+      void router.navigate({ to: "/login", replace: true });
+    };
+    window.addEventListener("twiggy:unauthorized", onUnauthorized);
+    void useApp.getState().restoreSession();
+    return () => window.removeEventListener("twiggy:unauthorized", onUnauthorized);
+  }, [router]);
 
   return (
     <QueryClientProvider client={queryClient}>

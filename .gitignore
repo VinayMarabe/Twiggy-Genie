@@ -18,6 +18,9 @@ dist-ssr
 .tanstack/**
 .nitro
 *.local
+server/eval/results.json
+server/eval/RESULTS.md
+server/eval/.cache/
 
 # Wrangler / Cloudflare
 .wrangler/

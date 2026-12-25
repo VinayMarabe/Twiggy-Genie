@@ -11,6 +11,7 @@ export function BillSlip() {
         <motion.section
           className="bill-slip"
           aria-label="Your bill"
+          data-tour="preview-confirm"
           key={pending.confirmationId}
           initial={{ opacity: 0, y: -40, rotate: -3 }}
           animate={{ opacity: 1, y: 0, rotate: -0.6 }}

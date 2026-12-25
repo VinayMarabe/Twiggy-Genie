@@ -26,8 +26,17 @@ export function useVoiceOutput() {
     useApp.getState().shiftSay();
     const { mode, rajuSpeaks } = usePrefs.getState();
     const output = mode === "voice" || rajuSpeaks ? browserVoiceOutput : captionOnlyOutput;
+    // IDs remain available in the receipt and order screen, but never read them
+    // aloud, even if a model includes one in its reply.
+    const uuid = /\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi;
+    const spokenText = next.text
+      .replace(new RegExp(`(?:your\\s+)?order\\s*(?:id|number|reference)\\s*(?:is|:)?\\s*${uuid.source}`, "gi"), "Your order is confirmed.")
+      .replace(uuid, "")
+      .replace(/\s+([,.!?])/g, "$1")
+      .replace(/\s{2,}/g, " ")
+      .trim();
     useVoice.setState({ speaking: true, say: next, boundary: 0, caption: next.text });
-    output.speak(next.text, {
+    output.speak(spokenText || "Your order is confirmed.", {
       lang: next.language === "hi" ? "hi-IN" : "en-IN",
       onBoundary: (boundary) => useVoice.setState({ boundary }),
       onEnd: () =>

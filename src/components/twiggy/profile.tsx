@@ -24,7 +24,7 @@ export function ProfileFields({
 }: {
   value: Profile;
   onChange: (p: Profile) => void;
-  section?: "all" | "diet" | "allergens" | "address";
+  section?: "all" | "diet" | "allergens" | "address" | "taste";
 }) {
   const [custom, setCustom] = useState("");
   return (
@@ -35,6 +35,7 @@ export function ProfileFields({
           <div className="diet-grid">
             {(Object.keys(dietLabels) as Diet[]).map((d) => (
               <button
+                type="button"
                 key={d}
                 className={`diet-option ${value.diet === d ? "selected" : ""}`}
                 onClick={() => onChange({ ...value, diet: d })}
@@ -56,11 +57,13 @@ export function ProfileFields({
           <div className="allergen-grid">
             {[...new Set([...allergens, ...value.allergens])].map((a) => (
               <button
+                type="button"
                 key={a}
                 className={`chip ${value.allergens.includes(a) ? "selected" : ""}`}
                 onClick={() =>
                   onChange({
                     ...value,
+                    preferences: { ...value.preferences, allergensConfirmed: true },
                     allergens: value.allergens.includes(a)
                       ? value.allergens.filter((x) => x !== a)
                       : [...value.allergens, a],
@@ -71,6 +74,13 @@ export function ProfileFields({
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            className={`chip ${value.preferences.allergensConfirmed && value.allergens.length === 0 ? "selected" : ""}`}
+            onClick={() => onChange({ ...value, allergens: [], preferences: { ...value.preferences, allergensConfirmed: true } })}
+          >
+            No allergies
+          </button>
           <form
             className="custom-allergen"
             onSubmit={(e) => {
@@ -78,6 +88,7 @@ export function ProfileFields({
               if (custom.trim())
                 onChange({
                   ...value,
+                  preferences: { ...value.preferences, allergensConfirmed: true },
                   allergens: [...new Set([...value.allergens, custom.trim().toLowerCase()])],
                 });
               setCustom("");
@@ -136,6 +147,30 @@ export function ProfileFields({
           <div className="between small muted">
             <span>₹100</span>
             <span>₹2,000</span>
+          </div>
+        </section>
+      )}
+      {(section === "all" || section === "taste") && (
+        <section>
+          <label className="field-label">How spicy do you like it?</label>
+          <div className="diet-grid">
+            {(["mild", "medium", "hot"] as const).map((spice) => (
+              <button
+                type="button"
+                key={spice}
+                className={`diet-option ${value.preferences.spice === spice ? "selected" : ""}`}
+                onClick={() => onChange({ ...value, preferences: { ...value.preferences, spice } })}
+              >
+                {spice[0]?.toUpperCase()}{spice.slice(1)}
+              </button>
+            ))}
+          </div>
+          <label className="field-label">Favourite cuisines</label>
+          <div className="allergen-grid">
+            {["South Indian", "North Indian", "Biryani", "Chinese", "Street food", "Desserts"].map((cuisine) => {
+              const selected = value.preferences.cuisines.includes(cuisine);
+              return <button type="button" key={cuisine} className={`chip ${selected ? "selected" : ""}`} onClick={() => onChange({ ...value, preferences: { ...value.preferences, cuisines: selected ? value.preferences.cuisines.filter((item) => item !== cuisine) : [...value.preferences.cuisines, cuisine] } })}>{cuisine}</button>;
+            })}
           </div>
         </section>
       )}

@@ -11,7 +11,7 @@ export function setMode(mode: Mode) {
 export function ModeToggle() {
   const mode = usePrefs((s) => s.mode);
   return (
-    <div className="mode-toggle" role="group" aria-label="How to talk to your waiter">
+    <div className="mode-toggle" role="group" aria-label="How to talk to your waiter" data-tour="voice-type">
       <button type="button" aria-pressed={mode === "voice"} onClick={() => setMode("voice")}>
         <span aria-hidden="true">🎤</span> Voice
       </button>

@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { ChefHat } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { restaurants } from "@/lib/api";
 import { useApp } from "@/lib/store";
 import { OrderTracker } from "../cart";
 
@@ -13,24 +15,52 @@ const LABEL = {
 } as const;
 /** The order ticket pinned at the top; tap it for the full tracker. */
 export function KitchenWindow() {
-  const order = useApp((s) => s.activeOrder);
+  const orders = useApp((s) => s.orders);
+  const activeOrder = useApp((s) => s.activeOrder);
+  const activeOrders = orders.filter((order) => order.status !== "DELIVERED" && order.status !== "CANCELLED");
+  const shownOrders = activeOrders.length ? activeOrders : activeOrder ? [activeOrder] : [];
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const order = shownOrders.find((item) => item.id === selectedId) ?? shownOrders[0];
   if (!order) return null;
-  const done = order.status === "DELIVERED" || order.status === "CANCELLED";
+  const done = activeOrders.length === 0;
+  const restaurantName = restaurants.find((restaurant) => restaurant.id === order.preview.restaurantId)?.name ?? "Restaurant";
+  const firstItem = order.preview.items[0]?.dish.name ?? "Meal";
+  const itemSummary = order.preview.items.length > 1 ? `${firstItem} +${order.preview.items.length - 1}` : firstItem;
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className={`kitchen-window ${done ? "done" : "live"}`}>
+        <button type="button" className={`kitchen-window ${done ? "done" : "live"}`} data-tour="order-tracker">
           <span className="kitchen-hatch">
             <ChefHat size={16} />
           </span>
           <span className="kitchen-text">
+            <small>{restaurantName} · {itemSummary}</small>
             <small>Kitchen · {order.id}</small>
-            <strong key={order.status}>{LABEL[order.status]}</strong>
+            <strong key={`${order.id}:${order.status}`}>
+              {activeOrders.length > 1 ? `${activeOrders.length} orders in progress` : LABEL[order.status]}
+            </strong>
           </span>
         </button>
       </PopoverTrigger>
       <PopoverContent className="kitchen-popover" align="center">
-        <OrderTracker order={order} />
+        {shownOrders.length > 1 && <div className="tracker-switcher" aria-label="Switch active order">
+          {shownOrders.map((tracked, index) => {
+            const restaurant = restaurants.find((row) => row.id === tracked.preview.restaurantId)?.name ?? "Restaurant";
+            const dish = tracked.preview.items[0]?.dish.name ?? "Meal";
+            return <button key={tracked.id} type="button" aria-pressed={tracked.id === order.id} onClick={() => setSelectedId(tracked.id)}>{index + 1}. {restaurant} · {dish}</button>;
+          })}
+        </div>}
+        <div onTouchStart={(event) => { (event.currentTarget as HTMLDivElement).dataset.touchX = String(event.touches[0]?.clientX ?? 0); }} onTouchEnd={(event) => {
+          if (shownOrders.length < 2) return;
+          const start = Number((event.currentTarget as HTMLDivElement).dataset.touchX ?? 0);
+          const delta = (event.changedTouches[0]?.clientX ?? start) - start;
+          if (Math.abs(delta) < 35) return;
+          const currentIndex = shownOrders.findIndex((item) => item.id === order.id);
+          const nextIndex = (currentIndex + (delta < 0 ? 1 : -1) + shownOrders.length) % shownOrders.length;
+          setSelectedId(shownOrders[nextIndex]?.id ?? null);
+        }}>
+          <OrderTracker key={order.id} order={order} compact={shownOrders.length > 1} />
+        </div>
       </PopoverContent>
     </Popover>
   );

@@ -5,12 +5,14 @@ import {
   canCancel,
   readSSE,
   restaurants,
+  installCatalogueData,
   type Cart,
   type Dish,
   type Profile,
   type ToolCall,
   type OrderPreview,
   type Order,
+  type Regular,
 } from "./api";
 import { WAITER_NAME } from "./config";
 
@@ -54,6 +56,7 @@ export type AgentEvent =
   | { type: "tool_call_start" | "tool_call_result"; tool: ToolCall }
   | { type: "dish_cards"; dishes: Dish[] }
   | { type: "cart_preview"; preview: OrderPreview }
+  | { type: "cart_state"; cart: Cart }
   | { type: "order_update"; order: Order }
   | { type: "blocked"; reason: string }
   | { type: "suggestions"; options: string[] }
@@ -70,35 +73,175 @@ export interface AgentContext {
   /** True when this message interrupted a bill that was waiting for a yes. */
   hadPending?: boolean;
   language?: Language;
+  currentTime?: string;
+  doItForMe?: boolean;
+  foodPreferences?: string;
 }
 
-type BackendTokenCache = { base: string; profileKey: string; token: string; expiresAt: number };
-let backendTokenCache: BackendTokenCache | null = null;
 const backendConversationId = crypto.randomUUID();
+let loadedDatasetBase = "";
 
-async function backendToken(base: string, profile: Profile) {
-  const profileKey = JSON.stringify(profile);
-  if (backendTokenCache?.base === base && backendTokenCache.profileKey === profileKey && backendTokenCache.expiresAt > Date.now() + 60_000)
-    return backendTokenCache.token;
-  const response = await fetch(`${base.replace(/\/$/, "")}/api/eval/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(profile),
+async function backendToken(_base: string, _profile: Profile) {
+  const token = api.accessToken();
+  if (!token) throw new Error("Please log in to continue.");
+  return token;
+}
+
+async function loadBackendDataset(base: string, token: string) {
+  if (loadedDatasetBase === base) return;
+  const response = await fetch(`${base.replace(/\/$/, "")}/api/catalogue/dataset`, {
+    headers: { Authorization: `Bearer ${token}` },
   });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null) as { error?: { message?: unknown } } | null;
-    const message = typeof payload?.error?.message === "string" ? payload.error.message : "Could not create a chat session.";
-    throw new Error(`Chat session failed (${response.status}): ${message}`);
-  }
-  const result = (await response.json()) as { token?: string; expiresIn?: number };
-  if (!result.token) throw new Error("The chat service did not provide an access token.");
-  backendTokenCache = {
-    base,
-    profileKey,
-    token: result.token,
-    expiresAt: Date.now() + Math.max(60, Number(result.expiresIn ?? 3600) - 60) * 1000,
+  if (!response.ok) throw new Error(`Could not load the menu dataset (${response.status}).`);
+  const data = await response.json() as { restaurants?: any[]; dishes?: any[] };
+  if (!Array.isArray(data.restaurants) || !Array.isArray(data.dishes)) throw new Error("The menu dataset response was incomplete.");
+  installCatalogueData(data.restaurants, data.dishes);
+  loadedDatasetBase = base;
+}
+
+export function backendAgentEnabled() {
+  return Boolean(import.meta.env["VITE_API_BASE_URL"]);
+}
+
+/** Stream status changes for an owned backend order. */
+export async function* watchBackendOrder(profile: Profile, orderId: string, currentTime?: string) {
+  const base = import.meta.env["VITE_API_BASE_URL"];
+  if (!base) return;
+  const token = await backendToken(base, profile);
+  yield* readSSE<{ id: string; status: Order["status"] }>(
+    `${base.replace(/\/$/, "")}/api/orders/${encodeURIComponent(orderId)}/events`,
+    undefined,
+    {
+      Authorization: `Bearer ${token}`,
+      ...(currentTime ? { "X-Twiggy-Current-Time": currentTime } : {}),
+    },
+  );
+}
+
+/** Load this user's durable backend history and adapt database rows to the UI order model. */
+export async function loadBackendOrders(profile: Profile): Promise<Order[]> {
+  const base = import.meta.env["VITE_API_BASE_URL"];
+  if (!base) return [];
+  const token = await backendToken(base, profile);
+  await loadBackendDataset(base, token);
+  const response = await fetch(`${base.replace(/\/$/, "")}/api/orders`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw new Error("Could not load your order history.");
+  const payload = await response.json() as { orders?: any[] };
+  return (payload.orders ?? []).map((row): Order => {
+    const createdAt = Date.parse(String(row.placed_at ?? new Date().toISOString()));
+    const status = String(row.status ?? "PLACED") as Order["status"];
+    const restaurantId = String(row.restaurant_id ?? "");
+    const items = (Array.isArray(row.items) ? row.items : []).map((item: any) => ({
+      dish: enrichRemoteDish(frontendDish({
+        id: String(item.dishId ?? item.id ?? ""),
+        restaurant_id: restaurantId,
+        name: String(item.name ?? "Dish"),
+        price: Number(item.unitPrice ?? item.price ?? 0),
+      })),
+      quantity: Number(item.quantity ?? 1),
+    }));
+    return {
+      id: String(row.id), status, timestamps: { [status]: createdAt }, createdAt,
+      preview: {
+        confirmationId: String(row.preview_id ?? ""), total: Number(row.total ?? 0),
+        subtotal: Number(row.subtotal ?? 0), deliveryFee: Number(row.delivery_fee ?? 0),
+        taxes: Number(row.tax ?? 0), etaMinutes: Number(row.eta_minutes ?? 0), warnings: [],
+        expiresAt: createdAt, items, restaurantId, address: String(row.address ?? ""),
+      },
+    };
+  });
+}
+
+export async function updateBackendCart(
+  profile: Profile,
+  dishId: string,
+  quantity: number,
+  mode: "add" | "set",
+  replaceCart = false,
+  currentTime?: string,
+): Promise<Cart> {
+  const base = import.meta.env["VITE_API_BASE_URL"];
+  if (!base) throw new Error("Backend chat is not configured.");
+  const token = await backendToken(base, profile);
+  const response = await fetch(`${base.replace(/\/$/, "")}/api/cart/items`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json", Authorization: `Bearer ${token}`,
+      ...(currentTime ? { "X-Twiggy-Current-Time": currentTime } : {}),
+    },
+    body: JSON.stringify({ dishId, quantity, mode, replaceCart }),
+  });
+  const payload = await response.json().catch(() => null) as any;
+  if (!response.ok) throw new Error(String(payload?.error?.message ?? "Could not update the cart."));
+  return localCart(payload);
+}
+
+function localCart(payload: any): Cart {
+  return {
+    restaurantId: payload?.restaurant_id ? String(payload.restaurant_id) : null,
+    items: Array.isArray(payload?.items) ? payload.items.map((item: any) => ({
+      dish: frontendDish(item),
+      quantity: Number(item.quantity ?? 1),
+    })) : [],
   };
-  return result.token;
+}
+
+export async function loadBackendCart(profile: Profile, currentTime?: string): Promise<Cart> {
+  const base = import.meta.env["VITE_API_BASE_URL"];
+  if (!base) throw new Error("Backend chat is not configured.");
+  const token = await backendToken(base, profile);
+  await loadBackendDataset(base, token);
+  const response = await fetch(`${base.replace(/\/$/, "")}/api/cart`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(currentTime ? { "X-Twiggy-Current-Time": currentTime } : {}),
+    },
+  });
+  const payload = await response.json().catch(() => null) as any;
+  if (!response.ok) throw new Error(String(payload?.error?.message ?? "Could not load the cart."));
+  return localCart(payload);
+}
+
+export async function loadBackendRegulars(): Promise<Regular[]> {
+  if (!backendAgentEnabled()) return [];
+  return api.regulars();
+}
+
+function frontendDish(item: any): Dish {
+  const id = String(item.id ?? "");
+  const known = dishes.find((dish) => dish.id === id);
+  const restaurant = restaurants.find((row) => row.id === String(item.restaurant_id ?? known?.restaurantId ?? ""));
+  if (known) return {
+    ...known,
+    price: Number(item.price ?? known.price),
+    restaurantName: restaurant?.name ?? known.restaurantName,
+    restaurantOpen: restaurant?.isOpen ?? known.restaurantOpen,
+    restaurantOpenHours: restaurant?.openHours ?? known.restaurantOpenHours,
+  };
+  return {
+    id, restaurantId: String(item.restaurant_id ?? ""), name: String(item.name ?? "Dish"),
+    price: Number(item.price ?? item.unitPrice ?? 0), isVeg: String(item.diet_class) === "veg",
+    spiceLevel: Math.min(3, Math.max(0, Number(item.spice_level ?? 0))) as 0 | 1 | 2 | 3,
+    allergens: Array.from(item.allergens ?? []).map(String), prepMinutes: Number(item.prep_minutes ?? 0),
+    rating: Number(item.rating ?? 0), jainFriendly: String(item.diet_class) === "jain",
+    description: String(item.description ?? ""), image: "", restaurantName: restaurant?.name,
+    restaurantOpen: restaurant?.isOpen, restaurantOpenHours: restaurant?.openHours,
+  };
+}
+
+function enrichRemoteDish(dish: Dish): Dish {
+  const known = dishes.find((candidate) => candidate.id === dish.id);
+  const restaurant = restaurants.find((candidate) => candidate.id === dish.restaurantId);
+  return {
+    ...known,
+    ...dish,
+    image: dish.image || known?.image || "",
+    restaurantName: dish.restaurantName || known?.restaurantName || restaurant?.name,
+    restaurantOpen: dish.restaurantOpen ?? known?.restaurantOpen ?? restaurant?.isOpen,
+    restaurantOpenHours: dish.restaurantOpenHours || known?.restaurantOpenHours || restaurant?.openHours,
+  } as Dish;
 }
 
 const HINGLISH =
@@ -198,19 +341,6 @@ export function greetingEvents(name: string | null): AgentEvent[] {
     { type: "listen" },
     { type: "done" },
   ];
-}
-/** Said while a tool call is taking a while. */
-export function fillerEvent(lang: Language): AgentEvent {
-  return say(
-    pick(
-      lang,
-      "One second, checking with the kitchen…",
-      "Ek second, kitchen se pooch leta hoon…",
-      "एक सेकंड, किचन से पूछ लेता हूँ…",
-    ),
-    "thinking",
-    lang,
-  );
 }
 export function apologyEvents(lang: Language): AgentEvent[] {
   return [
@@ -425,14 +555,23 @@ async function pause(ms: number) {
   await new Promise((r) => setTimeout(r, ms));
 }
 export async function* streamAgent(query: string, ctx: AgentContext): AsyncGenerator<AgentEvent> {
-  const base = import.meta.env["VITE_AGENT_API_BASE_URL"];
+  const base = import.meta.env["VITE_API_BASE_URL"];
   if (base) {
     const token = await backendToken(base, ctx.profile);
+    await loadBackendDataset(base, token);
     const history = ctx.history?.length ? ctx.history : [{ role: "user" as const, content: query }];
-    yield* readSSE<AgentEvent>(`${base.replace(/\/$/, "")}/api/chat`, {
+    for await (const event of readSSE<AgentEvent>(`${base.replace(/\/$/, "")}/api/chat`, {
       messages: history,
       conversationId: ctx.conversationId ?? backendConversationId,
-    }, { Authorization: `Bearer ${token}` });
+      ...(ctx.currentTime ? { currentTime: ctx.currentTime } : {}),
+      mode: ctx.doItForMe ? "do_it_for_me" : "chat",
+      foodPreferences: ctx.foodPreferences?.slice(0, 500) ?? "",
+    }, { Authorization: `Bearer ${token}` })) {
+      if (event.type === "dish_cards") yield { ...event, dishes: event.dishes.map(enrichRemoteDish) };
+      else if (event.type === "cart_preview") yield { ...event, preview: { ...event.preview, items: event.preview.items.map((item) => ({ ...item, dish: enrichRemoteDish(item.dish) })) } };
+      else if (event.type === "order_update") yield { ...event, order: { ...event.order, preview: { ...event.order.preview, items: event.order.preview.items.map((item) => ({ ...item, dish: enrichRemoteDish(item.dish) })) } } };
+      else yield event;
+    }
     return;
   }
   const lang = ctx.language ?? detectLanguage(query);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Flame,
   Clock,
@@ -14,10 +14,12 @@ import {
   UserRound,
   Plus,
   Sparkles,
+  Heart,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/lib/store";
-import { blockedReason, restaurants, type Dish, type ToolCall } from "@/lib/api";
+import { blockedReason, isRestaurantOpenAt, restaurants, type Dish, type ToolCall } from "@/lib/api";
+import { usePrefs } from "@/lib/prefs";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -29,7 +31,8 @@ import { Logo } from "./brand";
 import { ProfileStrip } from "./profile";
 import { QuantityStepper } from "./cart";
 export function TopBar() {
-  const { user, logout } = useApp();
+  const { user, logout, requestTourReplay } = useApp();
+  const navigate = useNavigate();
   return (
     <>
       <header className="topbar">
@@ -59,8 +62,15 @@ export function TopBar() {
                   Profile
                 </Link>
               </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => {
+                requestTourReplay();
+                void navigate({ to: "/chat" });
+              }}>
+                <Sparkles size={15} />
+                Replay tour
+              </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <Link to="/login" onClick={logout}>
+                <Link to="/login" onClick={() => logout()}>
                   <LogOut size={15} />
                   Log out
                 </Link>
@@ -82,9 +92,15 @@ export function TopBar() {
 function ToolRow({ tool }: { tool: ToolCall }) {
   const [open, setOpen] = useState(false);
   const summary =
-    tool.result && typeof tool.result === "object"
+    Array.isArray(tool.result)
+      ? `${tool.result.length} ${tool.result.length === 1 ? "result" : "results"}`
+      : tool.result && typeof tool.result === "object"
       ? Object.entries(tool.result)
-          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.length : String(v)}`)
+          .map(([k, v]) => {
+            if (Array.isArray(v)) return `${k}: ${v.length}`;
+            if (v && typeof v === "object") return `${k}: details`;
+            return `${k}: ${String(v)}`;
+          })
           .join(" · ")
       : "Working on it…";
   return (
@@ -126,7 +142,7 @@ export function ToolTrace({ tools }: { tools: ToolCall[] }) {
   const [expanded, setExpanded] = useState(false);
   if (!tools.length) return null;
   return (
-    <div className="tool-trace">
+    <div className="tool-trace" data-tour="tool-trace">
       {tools.length > 1 ? (
         <>
           <button className="tools-group" onClick={() => setExpanded(!expanded)}>
@@ -143,11 +159,16 @@ export function ToolTrace({ tools }: { tools: ToolCall[] }) {
   );
 }
 export function DishCard({ dish }: { dish: Dish }) {
-  const { cart, send, setDetail, profile, busy } = useApp();
+  const { cart, send, setDetail, profile, busy, regulars, saveRegular, removeRegular } = useApp();
+  const currentTime = usePrefs((state) => state.currentTime);
   const item = cart.items.find((i) => i.dish.id === dish.id);
+  const isRegular = regulars.some((regular) => regular.dishId === dish.id);
   const restaurant = restaurants.find((r) => r.id === dish.restaurantId);
-  const closed = !restaurant?.isOpen;
-  const reason = blockedReason(dish, profile);
+  const open = restaurant ? isRestaurantOpenAt(restaurant, currentTime) : dish.restaurantOpen !== false;
+  const closed = !open;
+  const reason = blockedReason(dish, profile, currentTime);
+  const restaurantName = dish.restaurantName ?? restaurant?.name ?? "Restaurant";
+  const openHours = dish.restaurantOpenHours ?? restaurant?.openHours;
   return (
     <article className={`dish-card ${closed ? "closed" : ""}`}>
       <button
@@ -165,10 +186,10 @@ export function DishCard({ dish }: { dish: Dish }) {
             }}
           />
           <span className={`veg-dot ${dish.isVeg ? "" : "nonveg"}`} />
-          {closed && <span className="closed-label">Closed · opens 11:00 AM</span>}
+          {closed && <span className="closed-label">Closed · hours {openHours ?? "unavailable"}</span>}
         </div>
         <div className="dish-info">
-          <span className="micro muted">{restaurant?.name}</span>
+          <span className="micro muted">{restaurantName}</span>
           <h3>{dish.name}</h3>
           <div className="dish-meta">
             <strong>₹{dish.price}</strong>
@@ -184,7 +205,7 @@ export function DishCard({ dish }: { dish: Dish }) {
           </div>
           <p className="small muted">
             <Clock size={12} />
-            {dish.prepMinutes + 6} min
+            {dish.etaMinutes ?? dish.prepMinutes + 6} min
           </p>
         </div>
       </button>
@@ -198,6 +219,16 @@ export function DishCard({ dish }: { dish: Dish }) {
             </>
           )}
         </span>
+        <button
+          className={`icon-button regular-heart ${isRegular ? "saved" : ""}`}
+          type="button"
+          data-tour="regulars-heart"
+          aria-label={isRegular ? `Remove ${dish.name} from regulars` : `Add ${dish.name} to regulars`}
+          title={isRegular ? "Remove from regulars" : "Add to regulars"}
+          onClick={() => void (isRegular ? removeRegular(dish.id) : saveRegular(dish.id))}
+        >
+          <Heart size={15} fill={isRegular ? "currentColor" : "none"} />
+        </button>
         {item ? (
           <QuantityStepper id={dish.id} quantity={item.quantity} />
         ) : (

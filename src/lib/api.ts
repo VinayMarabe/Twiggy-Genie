@@ -5,13 +5,19 @@ export interface User {
   id: string;
   email: string;
   name: string;
+  profile?: Profile;
+  preferencesComplete?: boolean;
+  missingPreferences?: string[];
 }
+export type SpicePreference = "mild" | "medium" | "hot";
 export interface Profile {
   diet: Diet;
   allergens: string[];
   city: string;
   address: string;
   budget: number;
+  preferences: { spice: SpicePreference; cuisines: string[]; allergensConfirmed: boolean };
+  tourCompleted: boolean;
 }
 export interface Restaurant {
   id: string;
@@ -22,6 +28,7 @@ export interface Restaurant {
   lat: number;
   lng: number;
   description: string;
+  openHours?: string;
 }
 export interface Dish {
   id: string;
@@ -36,6 +43,10 @@ export interface Dish {
   jainFriendly: boolean;
   description: string;
   image: string;
+  restaurantName?: string;
+  restaurantOpen?: boolean;
+  restaurantOpenHours?: string;
+  etaMinutes?: number;
 }
 export interface CartItem {
   dish: Dish;
@@ -73,6 +84,28 @@ export interface Order {
   preview: OrderPreview;
   createdAt: number;
 }
+export interface Regular {
+  dishId: string;
+  restaurantId: string;
+  name: string;
+  restaurantName: string;
+  quantity: number;
+  label: string;
+  createdAt: string;
+  price: number;
+  dietClass: string;
+  allergens: string[];
+  spiceLevel: number;
+  prepMinutes: number;
+  rating: number;
+  jainFriendly: boolean;
+  restaurantOpen: boolean;
+  restaurantOpenHours: string;
+}
+export interface RebuildResult {
+  added: { dishId: string; quantity: number; name: string }[];
+  skipped: { dishId: string; name: string; reason: string }[];
+}
 export interface ToolCall {
   id: string;
   name: string;
@@ -84,9 +117,11 @@ export interface ToolCall {
 export const defaultProfile: Profile = {
   diet: "veg",
   allergens: ["peanuts"],
-  city: "Pune",
-  address: "24, Park View Apartments, Baner, Pune",
+  city: "Bengaluru",
+  address: "",
   budget: 500,
+  preferences: { spice: "medium", cuisines: [], allergensConfirmed: false },
+  tourCompleted: false,
 };
 export const cities = ["Bengaluru", "Mumbai", "Delhi", "Pune", "Hyderabad", "Chennai"];
 export const allergens = [
@@ -100,7 +135,22 @@ export const allergens = [
   "fish",
   "sesame",
 ];
-export const restaurants: Restaurant[] = [
+const allergenFamilies: Record<string, string[]> = {
+  peanut: ["peanut", "peanuts", "groundnut", "ground_nut"],
+  tree_nut: ["tree_nut", "tree nuts", "nuts", "almond", "cashew", "walnut", "pistachio", "hazelnut"],
+  dairy: ["dairy", "milk", "lactose", "cheese", "butter", "cream"],
+  gluten: ["gluten", "wheat", "maida"],
+  soy: ["soy", "soya"],
+  egg: ["egg", "eggs"],
+  shellfish: ["shellfish", "prawn", "shrimp", "crab"],
+  fish: ["fish"],
+  sesame: ["sesame", "til"],
+};
+function allergenGroups(value: string) {
+  const normalized = value.toLowerCase().trim().replace(/[ -]/g, "_");
+  return Object.entries(allergenFamilies).filter(([, aliases]) => aliases.some((alias) => alias.replace(/[ -]/g, "_") === normalized)).map(([family]) => family);
+}
+const demoRestaurants: Restaurant[] = [
   "The Spice Kitchen",
   "Biryani Stories",
   "Idli & Co.",
@@ -167,7 +217,7 @@ const seed: [string, number, number, boolean, 0 | 1 | 2 | 3, string[], boolean][
   ["Tandoori Roti", 6, 39, true, 0, ["gluten"], false],
   ["Midnight Veg Wrap", 7, 189, true, 2, ["gluten"], false],
 ];
-export const dishes: Dish[] = seed.map(
+const demoDishes: Dish[] = seed.map(
   ([name, r, price, isVeg, spiceLevel, allergens, jainFriendly], i) => ({
     id: `d${i}`,
     restaurantId: `r${r}`,
@@ -183,17 +233,57 @@ export const dishes: Dish[] = seed.map(
     image: `https://images.unsplash.com/${foodPhotos[i % 5]}?auto=format&fit=crop&w=500&q=80`,
   }),
 );
-export function blockedReason(d: Dish, p: Profile): string | null {
-  const conflict = d.allergens.find((a) =>
-    p.allergens.some((b) => b.toLowerCase() === a.toLowerCase()),
-  );
+const sourceDishPhotos = [
+  "photo-1631452180519-c014fe946bc7",
+  "photo-1565557623262-b51c2513a641",
+  "photo-1517244683847-7456b63c5969",
+  "photo-1546833999-b9f581a1996d",
+  "photo-1603894584373-5ac82b2ae398",
+];
+export let restaurants: Restaurant[] = demoRestaurants;
+export let dishes: Dish[] = demoDishes;
+export function installCatalogueData(restaurantRows: any[], dishRows: any[]) {
+  const sourceRestaurantById = new Map(restaurantRows.map((restaurant) => [String(restaurant.id), restaurant]));
+  const sourceRestaurantsMapped: Restaurant[] = restaurantRows.map((restaurant) => ({
+    id: String(restaurant.id), name: String(restaurant.name), cuisine: String(restaurant.cuisine ?? restaurant.cuisines?.[0] ?? ""),
+    isOpen: Boolean(restaurant.is_open), rating: Number(restaurant.rating), lat: Number(restaurant.lat), lng: Number(restaurant.lng),
+    description: sanitizeRestaurantDescription(String(restaurant.description ?? "")), openHours: String(restaurant.open_hours ?? ""),
+  }));
+  const sourceDishesMapped: Dish[] = dishRows.map((dish, index) => {
+    const restaurant = sourceRestaurantById.get(String(dish.restaurant_id));
+    return {
+      id: String(dish.id), restaurantId: String(dish.restaurant_id), name: String(dish.name), price: Number(dish.price),
+      isVeg: dish.veg_type === "veg" || dish.diet_class === "veg", spiceLevel: Math.max(0, Math.min(3, Number(dish.spice_level))) as 0 | 1 | 2 | 3,
+      allergens: Array.isArray(dish.allergens) ? dish.allergens.map(String) : [], prepMinutes: Number(dish.prep_minutes), rating: Number(dish.rating),
+      jainFriendly: Boolean(dish.jain_friendly ?? dish.diet_class === "jain"), description: String(dish.description ?? `Freshly prepared ${dish.name.toLowerCase()}.`),
+      image: `https://images.unsplash.com/${sourceDishPhotos[index % sourceDishPhotos.length]}?auto=format&fit=crop&w=500&q=80`,
+      ...(restaurant ? { restaurantName: restaurant.name, restaurantOpen: Boolean(restaurant.is_open), restaurantOpenHours: String(restaurant.open_hours ?? "") } : {}),
+    };
+  });
+  restaurants = [...sourceRestaurantsMapped, ...demoRestaurants];
+  dishes = [...sourceDishesMapped, ...demoDishes];
+}
+export function isRestaurantOpenAt(restaurant: Restaurant | undefined, currentTime?: string): boolean {
+  if (!restaurant?.isOpen) return false;
+  const hours = restaurant.openHours?.match(/^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/);
+  if (!hours || !currentTime || !/^\d{2}:\d{2}$/.test(currentTime)) return restaurant.isOpen;
+  const start = Number(hours[1]) * 60 + Number(hours[2]);
+  const end = Number(hours[3]) * 60 + Number(hours[4]);
+  const [hour, minute] = currentTime.split(":").map(Number);
+  const now = hour * 60 + minute;
+  return start < end ? now >= start && now < end : now >= start || now < end;
+}
+export function blockedReason(d: Dish, p: Profile, currentTime?: string): string | null {
+  const userAllergens = new Set(p.allergens.flatMap(allergenGroups));
+  const conflict = d.allergens.find((allergen) => allergenGroups(allergen).some((family) => userAllergens.has(family)));
   if (conflict) return `${d.name} contains ${conflict} (your allergen)`;
   if (p.diet === "veg" && (!d.isVeg || d.allergens.includes("egg")))
     return `${d.name} is not vegetarian`;
   if (p.diet === "jain" && !d.jainFriendly) return `${d.name} is not Jain-friendly`;
   if (p.diet === "eggetarian" && !d.isVeg && !d.allergens.includes("egg"))
     return `${d.name} contains meat`;
-  if (!restaurants.find((r) => r.id === d.restaurantId)?.isOpen) return "restaurant is closed";
+  const restaurant = restaurants.find((r) => r.id === d.restaurantId);
+  if (restaurant && !isRestaurantOpenAt(restaurant, currentTime)) return "restaurant is closed";
   return null;
 }
 export function canCancel(status: OrderStatus) {
@@ -223,8 +313,12 @@ export function calculatePreview(cart: Cart, p: Profile): OrderPreview {
   };
 }
 export interface TwiggyApi {
+  resetUser?(): void;
+  accessToken(): string | null;
+  restoreSession(): Promise<User | null>;
   login(email: string, password: string): Promise<User>;
-  signup(email: string, password: string): Promise<User>;
+  register(name: string, email: string, password: string): Promise<User>;
+  logout(): Promise<void>;
   saveProfile(profile: Profile): Promise<Profile>;
   search(query: string, profile: Profile): Promise<Dish[]>;
   preview(cart: Cart, profile: Profile): Promise<OrderPreview>;
@@ -232,22 +326,55 @@ export interface TwiggyApi {
     preview: OrderPreview,
     profile: Profile,
     confirmed: boolean,
-    acknowledged: boolean,
+    acknowledgeOverBudget: boolean,
+    acknowledgeHighValue: boolean,
   ): Promise<Order>;
   orders(): Promise<Order[]>;
+  regulars(): Promise<Regular[]>;
+  saveRegular(dishId: string, quantity: number, label: string, profile?: Profile): Promise<unknown>;
+  removeRegular(dishId: string): Promise<void>;
+  orderRegulars(restaurantId?: string): Promise<RebuildResult>;
+  reorderOrder(id: string): Promise<RebuildResult>;
   cancel(id: string): Promise<Order>;
   watchOrder(id: string): AsyncGenerator<Order>;
 }
 export class MockTwiggyApi implements TwiggyApi {
   private history: Order[] = [];
-  async login(email: string, password: string) {
-    if (!/^\S+@\S+\.\S+$/.test(email) || password.length < 6)
-      throw new Error("Enter a valid email and a password with at least 6 characters.");
-    return { id: "demo", email, name: email.split("@")[0] ?? "Food lover" };
+  private savedRegulars: Regular[] = [];
+  private historyKey = "twiggy.orders:guest";
+  constructor() {
+    this.readHistory();
   }
-  async signup(email: string, password: string) {
-    return this.login(email, password);
+  private readHistory() {
+    try {
+      const saved = localStorage.getItem(this.historyKey);
+      this.history = saved ? (JSON.parse(saved) as Order[]) : [];
+    } catch {
+      this.history = [];
+    }
   }
+  private saveHistory() {
+    try {
+      localStorage.setItem(this.historyKey, JSON.stringify(this.history));
+    } catch {
+      // The session remains usable when browser storage is unavailable.
+    }
+  }
+  resetUser() {
+    this.historyKey = "twiggy.orders:guest";
+    this.readHistory();
+  }
+  accessToken() { return null; }
+  async restoreSession() { return null; }
+  async login(email: string, password: string): Promise<User> {
+    void email; void password;
+    throw new Error("Connect to the Twiggy API to sign in.");
+  }
+  async register(name: string, email: string, password: string): Promise<User> {
+    void name; void email; void password;
+    throw new Error("Connect to the Twiggy API to create an account.");
+  }
+  async logout() { this.resetUser(); }
   async saveProfile(p: Profile) {
     return { ...p };
   }
@@ -276,10 +403,18 @@ export class MockTwiggyApi implements TwiggyApi {
     });
     return calculatePreview(cart, p);
   }
-  async place(preview: OrderPreview, p: Profile, confirmed: boolean, acknowledged: boolean) {
+  async place(
+    preview: OrderPreview,
+    p: Profile,
+    confirmed: boolean,
+    acknowledgeOverBudget: boolean,
+    acknowledgeHighValue: boolean,
+  ) {
     if (!confirmed) throw new Error("Please explicitly confirm your order.");
     if (preview.expiresAt <= Date.now()) throw new Error("Preview expired. Please refresh it.");
-    if (preview.total > 2000 && !acknowledged)
+    if (preview.total > p.budget && !acknowledgeOverBudget)
+      throw new Error("Please acknowledge that this order exceeds your budget.");
+    if (preview.total > 2000 && !acknowledgeHighValue)
       throw new Error("Please acknowledge this high-value order.");
     for (const i of preview.items) {
       const reason = blockedReason(i.dish, p);
@@ -295,83 +430,228 @@ export class MockTwiggyApi implements TwiggyApi {
       createdAt: Date.now(),
     };
     this.history.unshift(order);
+    this.saveHistory();
     return order;
   }
   async orders() {
     return [...this.history];
+  }
+  async regulars() {
+    return [...this.savedRegulars];
+  }
+  async saveRegular(dishId: string, quantity: number, label: string, profile = defaultProfile) {
+    const dish = dishes.find((item) => item.id === dishId);
+    if (!dish) throw new Error("Dish not found.");
+    const reason = blockedReason(dish, profile);
+    if (reason) throw new Error(reason);
+    const restaurant = restaurants.find((item) => item.id === dish.restaurantId);
+    const regular: Regular = {
+      dishId: dish.id,
+      restaurantId: dish.restaurantId,
+      name: dish.name,
+      restaurantName: restaurant?.name ?? dish.restaurantName ?? "Restaurant",
+      quantity,
+      label,
+      createdAt: new Date().toISOString(),
+      price: dish.price,
+      dietClass: dish.isVeg ? "veg" : "nonveg",
+      allergens: [...dish.allergens],
+      spiceLevel: dish.spiceLevel,
+      prepMinutes: dish.prepMinutes,
+      rating: dish.rating,
+      jainFriendly: dish.jainFriendly,
+      restaurantOpen: restaurant?.isOpen ?? true,
+      restaurantOpenHours: restaurant?.openHours ?? "",
+    };
+    this.savedRegulars = [regular, ...this.savedRegulars.filter((item) => item.dishId !== dishId)];
+    return regular;
+  }
+  async removeRegular(dishId: string) {
+    this.savedRegulars = this.savedRegulars.filter((item) => item.dishId !== dishId);
+  }
+  async orderRegulars(): Promise<RebuildResult> {
+    throw new Error("Connect to the Twiggy API to build an order from regulars.");
+  }
+  async reorderOrder(): Promise<RebuildResult> {
+    throw new Error("Connect to the Twiggy API to rebuild an order.");
   }
   async cancel(id: string) {
     const o = this.history.find((o) => o.id === id);
     if (!o || !canCancel(o.status)) throw new Error("Can't cancel once preparing");
     o.status = "CANCELLED";
     o.timestamps.CANCELLED = Date.now();
+    this.saveHistory();
     return { ...o };
   }
   async *watchOrder(id: string) {
-    for (const status of statuses.slice(1)) {
+    const initial = this.history.find((order) => order.id === id)?.status;
+    const lastKnown = statuses.indexOf(initial as (typeof statuses)[number]);
+    for (const status of statuses.slice(Math.max(1, lastKnown + 1))) {
       await new Promise((r) => setTimeout(r, 8000));
-      const o = this.history.find((o) => o.id === id);
-      if (!o || o.status === "CANCELLED") return;
-      o.status = status;
-      o.timestamps[status] = Date.now();
-      yield { ...o, timestamps: { ...o.timestamps } };
+      const index = this.history.findIndex((order) => order.id === id);
+      const current = this.history[index];
+      if (!current || current.status === "CANCELLED") return;
+      const o: Order = {
+        ...current,
+        status,
+        timestamps: { ...current.timestamps, [status]: Date.now() },
+      };
+      this.history[index] = o;
+      this.saveHistory();
+      yield o;
     }
   }
 }
 class HttpTwiggyApi implements TwiggyApi {
   constructor(private base: string) {}
-  private async request<T>(path: string, data?: unknown): Promise<T> {
+  resetUser() { this.setToken(null); }
+  private get token() {
+    if (typeof window === "undefined") return null;
+    return window.localStorage.getItem("twiggy.auth.token");
+  }
+  private setToken(token: string | null) {
+    if (typeof window === "undefined") return;
+    if (token) window.localStorage.setItem("twiggy.auth.token", token);
+    else window.localStorage.removeItem("twiggy.auth.token");
+  }
+  accessToken() { return this.token; }
+  private async request<T>(path: string, method = "GET", data?: unknown, authenticated = true): Promise<T> {
     const res = await fetch(`${this.base}${path}`, {
-      method: data ? "POST" : "GET",
-      headers: { "Content-Type": "application/json" },
+      method,
+      headers: {
+        ...(data === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(authenticated && this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+      },
       ...(data ? { body: JSON.stringify(data) } : {}),
     });
-    if (!res.ok) throw new Error("Could not reach Twiggy. Please retry.");
+    if (res.status === 401 && authenticated) {
+      this.setToken(null);
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("twiggy:unauthorized"));
+    }
+    if (!res.ok) {
+      const payload = await res.json().catch(() => null) as { error?: { message?: unknown; code?: unknown; details?: unknown } } | null;
+      const message = typeof payload?.error?.message === "string" ? payload.error.message : "Could not reach Twiggy. Please retry.";
+      const error = new Error(message) as Error & { code?: string; status?: number; details?: Record<string, unknown> };
+      error.code = typeof payload?.error?.code === "string" ? payload.error.code : undefined;
+      error.status = res.status;
+      if (payload?.error?.details && typeof payload.error.details === "object") {
+        error.details = payload.error.details as Record<string, unknown>;
+      }
+      throw error;
+    }
     return res.json();
   }
-  login(email: string, password: string) {
-    return this.request<User>("/login", { email, password });
+  private async establishSession(path: string, data: unknown) {
+    const result = await this.request<{ token: string }>(path, "POST", data, false);
+    this.setToken(result.token);
+    return this.request<User>("/api/me");
   }
-  signup(email: string, password: string) {
-    return this.request<User>("/signup", { email, password });
+  login(email: string, password: string) {
+    return this.establishSession("/api/auth/login", { email, password });
+  }
+  register(name: string, email: string, password: string) {
+    return this.establishSession("/api/auth/register", { name, email, password });
+  }
+  async restoreSession() {
+    if (!this.token) return null;
+    return this.request<User>("/api/me");
+  }
+  async logout() {
+    try {
+      if (this.token) await this.request<{ ok: boolean }>("/api/auth/logout", "POST", {});
+    } finally {
+      this.setToken(null);
+    }
   }
   saveProfile(profile: Profile) {
-    return this.request<Profile>("/profile", profile);
+    return this.request<{ profile: Profile }>("/api/profile", "PATCH", profile).then((result) => result.profile);
   }
   search(query: string, profile: Profile) {
-    return this.request<Dish[]>("/search", { query, profile });
+    return this.request<Dish[]>(`/api/restaurants?query=${encodeURIComponent(query)}`);
   }
   preview(cart: Cart, profile: Profile) {
-    return this.request<OrderPreview>("/preview", { cart, profile });
+    void cart; void profile;
+    return this.request<OrderPreview>("/api/orders/preview", "POST", {});
   }
-  place(preview: OrderPreview, profile: Profile, confirmed: boolean, acknowledged: boolean) {
-    return this.request<Order>("/orders", { preview, profile, confirmed, acknowledged });
+  place(
+    preview: OrderPreview,
+    profile: Profile,
+    confirmed: boolean,
+    acknowledgeOverBudget: boolean,
+    acknowledgeHighValue: boolean,
+  ) {
+    void profile;
+    if (!confirmed) return Promise.reject(new Error("Please explicitly confirm your order."));
+    return this.request<Order>("/api/orders", "POST", {
+      confirmationId: preview.confirmationId,
+      acknowledgeOverBudget,
+      acknowledgeHighValue,
+    });
   }
   orders() {
-    return this.request<Order[]>("/orders");
+    return this.request<{ orders: Order[] }>("/api/orders").then((result) => result.orders);
+  }
+  regulars() {
+    return this.request<{ regulars: Regular[] }>("/api/regulars").then((result) => result.regulars);
+  }
+  saveRegular(dishId: string, quantity: number, label: string) {
+    return this.request<unknown>(`/api/regulars/${encodeURIComponent(dishId)}`, "PUT", { quantity, label });
+  }
+  removeRegular(dishId: string) {
+    return this.request<{ removed: boolean }>(`/api/regulars/${encodeURIComponent(dishId)}`, "DELETE").then(() => undefined);
+  }
+  orderRegulars(restaurantId?: string) {
+    return this.request<RebuildResult>("/api/regulars/order", "POST", restaurantId ? { restaurantId } : {});
+  }
+  reorderOrder(id: string) {
+    return this.request<RebuildResult>(`/api/orders/${encodeURIComponent(id)}/reorder`, "POST", {});
   }
   cancel(id: string) {
-    return this.request<Order>(`/orders/${id}/cancel`, {});
+    return this.request<Order>(`/api/orders/${id}/cancel`, "POST", {});
   }
   async *watchOrder(id: string): AsyncGenerator<Order> {
-    yield* readSSE<Order>(`${this.base}/orders/${id}/events`);
+    yield* readSSE<Order>(`${this.base}/api/orders/${id}/events`, undefined, { Authorization: `Bearer ${this.token ?? ""}` });
   }
 }
+export class HttpRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+    readonly details: Record<string, unknown> = {},
+  ) {
+    super(message);
+    this.name = "HttpRequestError";
+  }
+}
+
 export async function* readSSE<T>(url: string, body?: unknown, extraHeaders: Record<string, string> = {}): AsyncGenerator<T> {
   const response = await fetch(
     url,
-    body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...extraHeaders },
-          body: JSON.stringify(body),
-        }
-      : {},
+    {
+      method: body ? "POST" : "GET",
+      headers: {
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...extraHeaders,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    },
   );
   if (!response.ok) {
-    const payload = await response.json().catch(() => null) as { error?: { message?: unknown } } | null;
+    if (response.status === 401 && typeof window !== "undefined") window.dispatchEvent(new Event("twiggy:unauthorized"));
+    const payload = await response.json().catch(() => null) as {
+      error?: { code?: unknown; message?: unknown; details?: unknown };
+    } | null;
     const message = typeof payload?.error?.message === "string" ? payload.error.message : "Connection interrupted. Please retry.";
-    throw new Error(`Request failed (${response.status}): ${message}`);
+    const details = payload?.error?.details && typeof payload.error.details === "object" && !Array.isArray(payload.error.details)
+      ? payload.error.details as Record<string, unknown>
+      : {};
+    throw new HttpRequestError(
+      `Request failed (${response.status}): ${message}`,
+      response.status,
+      typeof payload?.error?.code === "string" ? payload.error.code : undefined,
+      details,
+    );
   }
   if (!response.body) throw new Error("The server returned no event stream. Please retry.");
   const reader = response.body.getReader();

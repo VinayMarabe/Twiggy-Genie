@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: twiggy-genie-api
+    runtime: docker
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: PORT
+        sync: false
+        # Render injects PORT; enter a value only if intentionally overriding it.
+      - key: SIM_SPEED
+        sync: false
+      - key: NVIDIA_NIM_API_KEY
+        sync: false
+      - key: NIM_MODEL
+        sync: false
+      - key: AGENT_TEMPERATURE
+        sync: false
+      - key: AGENT_MAX_STEPS
+        sync: false
+      - key: AGENT_MAX_OUTPUT_TOKENS
+        sync: false
+      - key: CHAT_RATE_LIMIT_PER_MIN
+        sync: false
+      - key: CHAT_MAX_REQUEST_BYTES
+        sync: false
+      - key: MAX_REQUEST_BODY_BYTES
+        sync: false
+      - key: EVAL_TOKEN_RATE_LIMIT_PER_MIN
+        sync: false
+      - key: AUTH_RATE_LIMIT_PER_MIN
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: MCP_BASE_URL
+        sync: false
+      - key: ALLOW_EVAL_TOKENS
+        sync: false

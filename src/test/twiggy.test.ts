@@ -55,37 +55,45 @@ describe("Twiggy ordering safety", () => {
   it("requires explicit confirmation", async () => {
     const api = new MockTwiggyApi();
     await expect(
-      api.place(calculatePreview(cart, defaultProfile), defaultProfile, false, false),
+      api.place(calculatePreview(cart, defaultProfile), defaultProfile, false, false, false),
     ).rejects.toThrow("explicitly confirm");
   });
-  it("requires extra acknowledgement above ₹2000", async () => {
+  it("requires separate budget and high-value acknowledgements", async () => {
     const api = new MockTwiggyApi();
     const preview = calculatePreview(
       { ...cart, items: [{ dish: paneer, quantity: 10 }] },
       defaultProfile,
     );
-    await expect(api.place(preview, defaultProfile, true, false)).rejects.toThrow("acknowledge");
-    await expect(api.place(preview, defaultProfile, true, true)).resolves.toMatchObject({
+    await expect(api.place(preview, defaultProfile, true, false, false)).rejects.toThrow("budget");
+    await expect(api.place(preview, defaultProfile, true, true, false)).rejects.toThrow("high-value");
+    await expect(api.place(preview, defaultProfile, true, true, true)).resolves.toMatchObject({
       status: "PLACED",
     });
   });
+  it("requires budget acknowledgement even below ₹2000", async () => {
+    const api = new MockTwiggyApi();
+    const profile = { ...defaultProfile, budget: 100 };
+    const preview = calculatePreview(cart, profile);
+    await expect(api.place(preview, profile, true, false, false)).rejects.toThrow("budget");
+    await expect(api.place(preview, profile, true, true, false)).resolves.toMatchObject({ status: "PLACED" });
+  });
   it("rejects expired previews", async () => {
     const preview = { ...calculatePreview(cart, defaultProfile), expiresAt: Date.now() - 1 };
-    await expect(new MockTwiggyApi().place(preview, defaultProfile, true, false)).rejects.toThrow(
+    await expect(new MockTwiggyApi().place(preview, defaultProfile, true, false, false)).rejects.toThrow(
       "expired",
     );
   });
   it("revalidates allergens when placing", async () => {
     const preview = calculatePreview(cart, defaultProfile);
     await expect(
-      new MockTwiggyApi().place(preview, { ...defaultProfile, allergens: ["dairy"] }, true, false),
+      new MockTwiggyApi().place(preview, { ...defaultProfile, allergens: ["dairy"] }, true, false, false),
     ).rejects.toThrow("contains dairy");
   });
   it("never places the same preview twice", async () => {
     const api = new MockTwiggyApi();
     const p = calculatePreview(cart, defaultProfile);
-    await api.place(p, defaultProfile, true, false);
-    await expect(api.place(p, defaultProfile, true, false)).rejects.toThrow("already been placed");
+    await api.place(p, defaultProfile, true, false, false);
+    await expect(api.place(p, defaultProfile, true, false, false)).rejects.toThrow("already been placed");
   });
   it("only permits cancellation before preparing", () => {
     expect(canCancel("PLACED")).toBe(true);
@@ -249,6 +257,7 @@ describe("Waiter conversation", () => {
       calculatePreview(cart, defaultProfile),
       defaultProfile,
       true,
+      false,
       false,
     );
     const late = await collect("cancel my order", {

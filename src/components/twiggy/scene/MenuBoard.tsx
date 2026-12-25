@@ -12,6 +12,7 @@ export function MenuBoard() {
         <motion.section
           className="menu-board"
           aria-label="Menu board"
+          data-tour="dish-cards"
           key={board.map((d) => d.id).join()}
           initial={{ opacity: 0, x: 60, rotate: 2 }}
           animate={{ opacity: 1, x: 0, rotate: 0 }}

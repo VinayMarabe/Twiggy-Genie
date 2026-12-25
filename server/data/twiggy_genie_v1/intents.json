@@ -61,7 +61,8 @@
   "profile": {
    "diet": "veg",
    "allergens": [],
-   "city": "Pune",
+   "city": "Hyderabad",
+   "address": "Office, HITEC City, Hyderabad",
    "budget": 400
   },
   "text": "order 10 paneer biryanis for the office",

@@ -58,7 +58,7 @@ export function NotepadCart() {
   const setOpen = useApp((s) => s.setCartOpen);
   const stamp = cart.items.map((i) => `${i.dish.id}x${i.quantity}`).join();
   return (
-    <section className={`notepad ${open ? "open" : ""}`} aria-label="Your order notepad">
+    <section className={`notepad ${open ? "open" : ""}`} aria-label="Your order notepad" data-tour="cart-panel">
       <button
         type="button"
         className="notepad-tab"
@@ -83,7 +83,7 @@ export function NotepadPill() {
   const stamp = cart.items.map((i) => `${i.dish.id}x${i.quantity}`).join();
   return (
     <>
-      <button type="button" className="notepad-pill" onClick={() => setOpen(true)}>
+      <button type="button" className="notepad-pill" onClick={() => setOpen(true)} data-tour="cart-panel-mobile">
         <NotebookPen size={16} />
         <span key={stamp} className="notepad-label">
           {label}

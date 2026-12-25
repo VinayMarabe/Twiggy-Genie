@@ -3,12 +3,18 @@ import type { VoiceLang } from "./voice";
 
 export type Mode = "voice" | "type";
 export const SKIN_TONES = ["Warm brown", "Deep brown", "Golden"] as const;
+export function indiaClockTime(date = new Date()) {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(date);
+}
 interface Saved {
   mode: Mode;
   rajuSpeaks: boolean;
   ambient: boolean;
   skin: number;
   voiceLang: VoiceLang;
+  currentTime: string;
+  doItForMe: boolean;
+  foodPreferences: string;
 }
 const defaults: Saved = {
   mode: "voice",
@@ -16,6 +22,9 @@ const defaults: Saved = {
   ambient: false,
   skin: 0,
   voiceLang: "en-IN",
+  currentTime: indiaClockTime(),
+  doItForMe: false,
+  foodPreferences: "",
 };
 interface Prefs extends Saved {
   userKey: string;
@@ -35,15 +44,15 @@ export const usePrefs = create<Prefs>((set, get) => ({
     } catch {
       saved = {};
     }
-    set({ ...defaults, ...saved, userKey });
+    set({ ...defaults, ...saved, currentTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(saved.currentTime ?? "") ? saved.currentTime! : defaults.currentTime, userKey });
   },
   update: (patch) => {
     set(patch);
-    const { mode, rajuSpeaks, ambient, skin, voiceLang, userKey } = get();
+    const { mode, rajuSpeaks, ambient, skin, voiceLang, currentTime, doItForMe, foodPreferences, userKey } = get();
     try {
       localStorage.setItem(
         key(userKey),
-        JSON.stringify({ mode, rajuSpeaks, ambient, skin, voiceLang }),
+        JSON.stringify({ mode, rajuSpeaks, ambient, skin, voiceLang, currentTime, doItForMe, foodPreferences }),
       );
     } catch {
       /* storage unavailable: the choice lasts for this visit */

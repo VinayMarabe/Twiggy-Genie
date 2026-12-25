@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUp,
@@ -10,6 +10,7 @@ import {
   Play,
   Plus,
   ReceiptText,
+  RotateCcw,
   ShieldAlert,
   UserRound,
 } from "lucide-react";
@@ -30,7 +31,7 @@ import {
 import { WAITER_NAME } from "@/lib/config";
 import { ambient } from "@/lib/ambient";
 import { blockedReason, restaurants } from "@/lib/api";
-import { SKIN_TONES, usePrefs } from "@/lib/prefs";
+import { indiaClockTime, SKIN_TONES, usePrefs } from "@/lib/prefs";
 import { useApp } from "@/lib/store";
 import { browserVoiceOutput, type VoiceLang } from "@/lib/voice";
 import { useVoice } from "@/lib/voice-state";
@@ -41,6 +42,7 @@ import { Logo } from "../brand";
 import { BillSlip } from "./BillSlip";
 import { CaptionBar } from "./CaptionBar";
 import { KitchenNotesDrawer } from "./KitchenNotesDrawer";
+import { FirstLoginTour } from "./FirstLoginTour";
 import { KitchenWindow } from "./KitchenWindow";
 import { MenuBoard } from "./MenuBoard";
 import { MicButton, toggleMute } from "./MicButton";
@@ -90,20 +92,20 @@ function useAmbience() {
   }, [orderId]);
 }
 
-function SceneHeader({ onTranscript, onNotes }: { onTranscript: () => void; onNotes: () => void }) {
+function SceneHeader({ onTranscript, onNotes, onReplayTour }: { onTranscript: () => void; onNotes: () => void; onReplayTour: () => void }) {
   const user = useApp((s) => s.user);
   const logout = useApp((s) => s.logout);
-  const { ambient: sound, skin, voiceLang, update } = usePrefs();
+  const { ambient: sound, skin, voiceLang, currentTime, update } = usePrefs();
   return (
-    <header className="scene-top">
+    <header className="scene-top" data-tour="scene-header">
       <Link to="/chat" className="brand-link" aria-label="Twiggy Genie home">
         <Logo />
       </Link>
-      <div className="scene-top-middle">
+      <div className="scene-top-middle" data-tour="tracker-container">
         <KitchenWindow />
       </div>
       <nav aria-label="Scene tools">
-        <button type="button" className="scene-icon" aria-label="Kitchen notes" onClick={onNotes}>
+        <button type="button" className="scene-icon" aria-label="Kitchen notes" data-tour="kitchen-notes" onClick={onNotes}>
           <ChefHat size={19} />
         </button>
         <button type="button" className="scene-icon" aria-label="Transcript" onClick={onTranscript}>
@@ -111,23 +113,41 @@ function SceneHeader({ onTranscript, onNotes }: { onTranscript: () => void; onNo
         </button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button type="button" className="scene-icon avatar" aria-label="Account and settings">
+            <button type="button" className="scene-icon avatar" aria-label="Account and settings" data-tour="profile-strip">
               {(user?.name ?? "Food lover").slice(0, 1).toUpperCase()}
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="scene-menu">
             <DropdownMenuItem asChild>
-              <Link to="/orders">
+              <Link to="/orders" data-tour="orders-reorder">
                 <ReceiptText size={15} />
                 Orders
               </Link>
             </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onReplayTour}>
+              <RotateCcw size={15} />
+              Replay tour
+            </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link to="/profile">
+              <Link to="/profile" data-tour="profile-link">
                 <UserRound size={15} />
                 Profile
               </Link>
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <div style={{ padding: "8px 10px", display: "grid", gap: 6 }} onKeyDown={(event) => event.stopPropagation()}>
+              <label htmlFor="service-time" style={{ fontSize: 12, fontWeight: 600 }}>Restaurant time (India)</label>
+              <input
+                id="service-time"
+                type="time"
+                value={currentTime}
+                onChange={(event) => update({ currentTime: event.target.value })}
+                style={{ width: "100%", padding: "6px 8px", borderRadius: 8, border: "1px solid #d8c9bb", background: "white" }}
+              />
+              <button type="button" onClick={() => update({ currentTime: indiaClockTime() })} style={{ textAlign: "left", fontSize: 12 }}>
+                Use current time
+              </button>
+            </div>
             <DropdownMenuSeparator />
             <DropdownMenuCheckboxItem
               checked={sound}
@@ -162,7 +182,7 @@ function SceneHeader({ onTranscript, onNotes }: { onTranscript: () => void; onNo
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link to="/login" onClick={logout}>
+              <Link to="/login" onClick={() => logout()}>
                 <LogOut size={15} />
                 Log out
               </Link>
@@ -187,7 +207,7 @@ function WaiterStage() {
     return () => clearTimeout(timer);
   }, [flash, dismiss]);
   return (
-    <section className={`waiter-stage state-${state}`} aria-label={`${WAITER_NAME} at your table`}>
+    <section className={`waiter-stage state-${state}`} aria-label={`${WAITER_NAME} at your table`} data-tour="welcome">
       <div className="waiter-figure">
         <WaiterCharacter view={view} />
         <AnimatePresence>
@@ -352,27 +372,95 @@ function SceneDialogs() {
   );
 }
 
+const preferenceNames: Record<string, string> = {
+  diet: "Dietary preference",
+  allergensConfirmed: "Allergen choice or No allergies",
+  city: "Delivery city",
+  address: "Delivery address",
+  budget: "Usual budget",
+  spice: "Spice preference",
+  profile: "Profile details",
+};
+
 /** The restaurant table: the whole main experience. */
 export function Scene() {
+  const navigate = useNavigate();
   const seated = useApp((s) => s.seated);
+  const user = useApp((s) => s.user);
   const userId = useApp((s) => s.user?.id);
+  const profile = useApp((s) => s.profile);
+  const completeTour = useApp((s) => s.completeTour);
   const hasProps = useApp((s) => s.board.length > 0 || !!s.pending);
   const mode = usePrefs((s) => s.mode);
+  const doItForMe = usePrefs((s) => s.doItForMe);
+  const updatePrefs = usePrefs((s) => s.update);
+  const preferencesPromptOpen = useApp((s) => s.preferencesPromptOpen);
+  const openPreferencesPrompt = useApp((s) => s.openPreferencesPrompt);
+  const closePreferencesPrompt = useApp((s) => s.closePreferencesPrompt);
+  const tourReplayRequested = useApp((s) => s.tourReplayRequested);
+  const requestTourReplay = useApp((s) => s.requestTourReplay);
+  const clearTourReplay = useApp((s) => s.clearTourReplay);
   const paused = useVoice((s) => s.paused);
+  const orderHistoryRequested = useApp((s) => s.orderHistoryRequested);
+  const clearOrderHistoryRequest = useApp((s) => s.clearOrderHistoryRequest);
   const [ready, setReady] = useState(false);
   const [transcript, setTranscript] = useState(false);
   const [notes, setNotes] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const tourStarted = useRef(false);
+  const calculatedMissing = [
+    ...(!profile.diet ? ["diet"] : []),
+    ...(!profile.preferences.allergensConfirmed ? ["allergensConfirmed"] : []),
+    ...(!profile.city ? ["city"] : []),
+    ...(!profile.address.trim() ? ["address"] : []),
+    ...(!Number.isFinite(profile.budget) || profile.budget < 0 ? ["budget"] : []),
+    ...(!profile.preferences.spice ? ["spice"] : []),
+  ];
+  const missingPreferences = user?.missingPreferences?.length
+    ? user.missingPreferences
+    : calculatedMissing.length
+      ? calculatedMissing
+      : ["profile"];
+  const preferencesComplete = user?.preferencesComplete ?? calculatedMissing.length === 0;
   useEffect(() => {
     usePrefs.getState().load(userId ?? "guest");
     setReady(true);
   }, [userId]);
+  useEffect(() => {
+    if (user && seated && !profile.tourCompleted && !tourStarted.current) {
+      tourStarted.current = true;
+      setTourOpen(true);
+    }
+  }, [user, seated, profile.tourCompleted]);
+  useEffect(() => {
+    if (!tourReplayRequested || !seated) return;
+    setTourOpen(true);
+    clearTourReplay();
+  }, [tourReplayRequested, seated, clearTourReplay]);
+  useEffect(() => {
+    if (user?.preferencesComplete === false && usePrefs.getState().doItForMe) {
+      updatePrefs({ doItForMe: false });
+    }
+  }, [user?.preferencesComplete, updatePrefs]);
+  useEffect(() => {
+    if (!orderHistoryRequested) return;
+    clearOrderHistoryRequest();
+    void navigate({ to: "/orders" });
+  }, [orderHistoryRequested, clearOrderHistoryRequest, navigate]);
   useVoiceOutput();
   useVoiceInput();
   useShortcuts();
   useAmbience();
+  const toggleDoItForMe = () => {
+    if (!doItForMe && !preferencesComplete) {
+      openPreferencesPrompt();
+      return;
+    }
+    updatePrefs({ doItForMe: !doItForMe });
+  };
   return (
     <div
-      className={`scene mode-${mode} ${hasProps ? "has-props" : ""}`}
+      className={`scene mode-${mode} ${hasProps ? "has-props" : ""} ${tourOpen ? "tour-active" : ""}`}
       data-testid={ready ? "app-ready" : "app-loading"}
     >
       <div className="scene-bg" aria-hidden="true">
@@ -380,10 +468,10 @@ export function Scene() {
           <span key={i} style={{ "--i": i } as React.CSSProperties} />
         ))}
       </div>
-      <SceneHeader onTranscript={() => setTranscript(true)} onNotes={() => setNotes(true)} />
+      <SceneHeader onTranscript={() => setTranscript(true)} onNotes={() => setNotes(true)} onReplayTour={requestTourReplay} />
       <main className="scene-main">
         <WaiterStage />
-        <div className="scene-props">
+        <div className="scene-props" data-tour="scene-props">
           <NotepadCart />
           <BillSlip />
           <MenuBoard />
@@ -393,11 +481,21 @@ export function Scene() {
       <footer className="scene-foot">
         <NotepadPill />
         <CaptionBar />
-        <div className="scene-dock">
+        <div className="scene-dock" data-tour="scene-dock">
           <ModeToggle />
           {mode === "voice" ? <MicButton /> : <TypeDock />}
           {mode === "type" && <SpeaksToggle />}
           <div className="dock-side">
+            <button
+              type="button"
+              className={`do-it-for-me-toggle ${doItForMe ? "active" : ""}`}
+              aria-pressed={doItForMe}
+              data-tour="do-it-for-me"
+              title="Let Raju choose safe matches and show a preview for your confirmation"
+              onClick={toggleDoItForMe}
+            >
+              Do it for me
+            </button>
             <button
               type="button"
               className="pause-button"
@@ -432,6 +530,22 @@ export function Scene() {
           </span>
         </button>
       )}
+      <Dialog open={preferencesPromptOpen} onOpenChange={(open) => { if (!open) closePreferencesPrompt(); }}>
+        <DialogContent>
+          <DialogTitle>Complete your preferences first</DialogTitle>
+          <DialogDescription>Raju needs these details to choose a safe meal within your budget.</DialogDescription>
+          <ul className="preferences-missing-list">
+            {missingPreferences.map((preference) => (
+              <li key={preference}>{preferenceNames[preference] ?? preference}</li>
+            ))}
+          </ul>
+          <div className="dialog-actions">
+            <button type="button" className="secondary" onClick={closePreferencesPrompt}>Not now</button>
+            <Link to="/profile" className="primary" onClick={closePreferencesPrompt}>Update profile</Link>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <FirstLoginTour open={tourOpen} onOpenChange={setTourOpen} onComplete={completeTour} />
       <TranscriptDrawer open={transcript} onOpenChange={setTranscript} />
       <KitchenNotesDrawer open={notes} onOpenChange={setNotes} />
       <SceneDialogs />

@@ -102,7 +102,8 @@ export function Totals({
 export function CartPreviewCard({ preview }: { preview: OrderPreview }) {
   const { confirm, pending, edit, send, orders, busy } = useApp();
   const [now, setNow] = useState(Date.now());
-  const [ack, setAck] = useState(false);
+  const [ackBudget, setAckBudget] = useState(false);
+  const [ackHighValue, setAckHighValue] = useState(false);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
@@ -110,6 +111,8 @@ export function CartPreviewCard({ preview }: { preview: OrderPreview }) {
   const seconds = Math.max(0, Math.ceil((preview.expiresAt - now) / 1000));
   const placed = orders.some((o) => o.preview.confirmationId === preview.confirmationId);
   const current = pending?.confirmationId === preview.confirmationId;
+  const overBudget = preview.warnings.some((warning) => warning.toLowerCase().includes("budget"));
+  const highValue = preview.total > 2000;
   return (
     <div className="preview-card">
       {placed ? (
@@ -166,9 +169,15 @@ export function CartPreviewCard({ preview }: { preview: OrderPreview }) {
               {w}
             </p>
           ))}
-          {preview.total > 2000 && (
+          {overBudget && (
             <label className="acknowledgement">
-              <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />I
+              <input type="checkbox" checked={ackBudget} onChange={(e) => setAckBudget(e.target.checked)} />
+              I acknowledge this order is over my budget.
+            </label>
+          )}
+          {highValue && (
+            <label className="acknowledgement">
+              <input type="checkbox" checked={ackHighValue} onChange={(e) => setAckHighValue(e.target.checked)} />I
               acknowledge this order is over ₹2,000.
             </label>
           )}
@@ -176,8 +185,9 @@ export function CartPreviewCard({ preview }: { preview: OrderPreview }) {
             <div className="preview-actions">
               <button
                 className="primary"
-                disabled={busy || (preview.total > 2000 && !ack)}
-                onClick={() => void confirm(ack)}
+                data-tour="preview-confirm-button"
+                disabled={busy || (overBudget && !ackBudget) || (highValue && !ackHighValue)}
+                onClick={() => void confirm(ackBudget, ackHighValue)}
               >
                 Confirm order <ArrowRight size={16} />
               </button>
@@ -206,8 +216,19 @@ export function OrderTracker({ order, compact = false }: { order: Order; compact
   const [rated, setRated] = useState(false);
   const index = statuses.indexOf(order.status as (typeof statuses)[number]);
   const icons = [ShoppingBag, Check, ChefHat, Bike, PackageCheck];
+  const restaurantName = restaurants.find((restaurant) => restaurant.id === order.preview.restaurantId)?.name ?? "Your meal";
+  const itemSummary = order.preview.items.map((item) => `${item.quantity} × ${item.dish.name}`).join(", ");
+  const courierStops: Record<Order["status"], { x: number; y: number; progress: number }> = {
+    PLACED: { x: 24, y: 82, progress: 0 },
+    ACCEPTED: { x: 54, y: 74, progress: 0.12 },
+    PREPARING: { x: 112, y: 61, progress: 0.34 },
+    OUT_FOR_DELIVERY: { x: 224, y: 43, progress: 0.76 },
+    DELIVERED: { x: 300, y: 30, progress: 1 },
+    CANCELLED: { x: 24, y: 82, progress: 0 },
+  };
+  const courier = courierStops[order.status];
   return (
-    <div className={`tracker ${compact ? "compact" : ""}`}>
+    <div className={`tracker ${compact ? "compact" : ""}`} data-tour="order-tracker">
       {order.status === "DELIVERED" && (
         <div className="confetti" aria-hidden="true">
           {Array.from({ length: 14 }, (_, i) => (
@@ -232,8 +253,9 @@ export function OrderTracker({ order, compact = false }: { order: Order; compact
               ? "ORDER CANCELLED"
               : "YOUR MEAL IS ON ITS WAY"}
         </span>
-        <span className="small muted">{order.id}</span>
+        <span className="small muted">#{order.id.slice(0, 8)}</span>
       </div>
+      <p className="small tracker-order-label"><strong>{restaurantName}</strong> · {itemSummary}</p>
       <h3>
         {order.status === "DELIVERED"
           ? "Enjoy every bite! 🎉"
@@ -242,7 +264,34 @@ export function OrderTracker({ order, compact = false }: { order: Order; compact
             : `Arriving in ~${Math.max(2, 32 - index * 7)} min`}
       </h3>
       {order.status !== "CANCELLED" && (
-        <div className="tracking-steps">
+        <div className="courier-map" role="img" aria-label={`Illustrated route preview from ${restaurantName} to your drop-off. Courier progress is simulated.`}>
+          <span className="courier-map-note">ROUTE PREVIEW Â· SIMULATED</span>
+          <svg viewBox="0 0 320 112" preserveAspectRatio="none" aria-hidden="true">
+            <path className="courier-road" d="M-12 90 C42 98 48 32 102 42 S155 98 208 64 258 20 334 26" />
+            <path className="courier-road minor" d="M10 12 C52 24 96 13 132 -8 M168 122 C196 90 192 48 192 4 M258 124 C242 84 282 70 321 72" />
+            <path className="courier-route" d="M18 84 C64 84 58 38 106 44 S158 91 208 62 260 26 302 30" />
+            <path
+              className="courier-route-done"
+              d="M18 84 C64 84 58 38 106 44 S158 91 208 62 260 26 302 30"
+              pathLength="100"
+              strokeDasharray="100"
+              strokeDashoffset={100 - courier.progress * 100}
+            />
+            <circle className="courier-endpoint" cx="18" cy="84" r="6" />
+            <circle className="courier-endpoint dropoff" cx="302" cy="30" r="6" />
+          </svg>
+          <span className="courier-map-place restaurant">Restaurant</span>
+          <span className="courier-map-place dropoff">Drop-off</span>
+          <span className="courier-map-rider" style={{ left: `${courier.x / 320 * 100}%`, top: `${courier.y / 112 * 100}%` }}>
+            <Bike size={16} />
+          </span>
+        </div>
+      )}
+      {order.status !== "CANCELLED" && (
+        <div
+          className="tracking-steps"
+          style={{ "--progress": `${Math.max(0, index) / (statuses.length - 1) * 100}%` } as React.CSSProperties}
+        >
           {statuses.map((status, i) => {
             const Icon = icons[i] ?? Check;
             return (
@@ -266,7 +315,7 @@ export function OrderTracker({ order, compact = false }: { order: Order; compact
         </div>
       )}
       {canCancel(order.status) ? (
-        <button className="text-button muted" onClick={() => void cancel()}>
+        <button className="text-button muted" onClick={() => void cancel(order.id)}>
           Cancel order
         </button>
       ) : order.status !== "DELIVERED" && order.status !== "CANCELLED" ? (

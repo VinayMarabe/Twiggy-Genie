@@ -249,11 +249,15 @@ class SpeechSynthesisOutput implements VoiceOutput {
   private voice(lang: VoiceLang) {
     const voices = window.speechSynthesis.getVoices();
     const code = (v: SpeechSynthesisVoice) => v.lang.replace("_", "-");
+    const normalizedLang = lang.toLowerCase();
+    const prefix = lang === "hi-IN" ? "hi-" : "en-";
+    const exact = voices.filter((v) => code(v).toLowerCase() === normalizedLang);
+    const matchingLanguage = voices.filter((v) => code(v).toLowerCase().startsWith(prefix));
     return (
-      voices.find((v) => code(v) === lang) ??
-      voices.find((v) => code(v) === "en-IN") ??
-      voices.find((v) => /india/i.test(v.name)) ??
-      voices.find((v) => code(v) === "en-GB") ??
+      exact.find((v) => v.localService) ??
+      matchingLanguage.find((v) => v.localService) ??
+      exact[0] ??
+      matchingLanguage[0] ??
       null
     );
   }
@@ -269,8 +273,10 @@ class SpeechSynthesisOutput implements VoiceOutput {
     const voice = this.voice(lang);
     if (voice) u.voice = voice;
     u.lang = voice?.lang ?? lang;
-    u.rate = 1.06;
-    u.pitch = 1.12;
+    // Slightly slower, neutral pitch sounds less clipped and less synthetic on
+    // the built-in voices available in Chrome and Edge.
+    u.rate = 1.05;
+    u.pitch = 1;
     let started = false;
     let settled = false;
     const settle = (silent: boolean) => {
@@ -313,5 +319,5 @@ class SpeechSynthesisOutput implements VoiceOutput {
 }
 
 export const browserVoiceInput: VoiceInput = new WebSpeechInput();
-export const browserVoiceOutput: VoiceOutput = new SpeechSynthesisOutput();
 export const captionOnlyOutput: VoiceOutput = new CaptionOnlyOutput();
+export const browserVoiceOutput: VoiceOutput = new SpeechSynthesisOutput();

@@ -29,7 +29,7 @@ export function KitchenNotesDrawer({
             What {WAITER_NAME} checked behind the scenes, and anything he refused.
           </SheetDescription>
         </SheetHeader>
-        <ol className="kitchen-notes">
+        <ol className="kitchen-notes" data-tour="tool-trace">
           {notes.map((m) => (
             <li key={m.id}>
               <ToolTrace tools={m.tools} />
