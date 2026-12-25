@@ -1,101 +1,141 @@
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { WAITER_NAME } from "@/lib/config";
+import { TourChecklist, TourPreview } from "./TourPreview";
 
 const steps = [
   {
-    title: "Welcome to Twiggy Genie",
-    description: "Meet your food companion. This tour is only a guide; it will not add dishes or create an order.",
+    title: `Meet ${WAITER_NAME}`,
+    description: "Your food companion helps you find a meal, checks your guardrails, and waits for your choice before any order is placed.",
     targets: ["welcome"],
-    fallbacks: ["scene-header"],
   },
   {
-    title: "Your profile",
-    description: "Open your account menu to review your diet, allergens, delivery city, address, and budget.",
-    targets: ["profile-strip"],
-    fallbacks: ["scene-header"],
-  },
-  {
-    title: "Voice or type",
-    description: "Choose how you would like to talk to Raju. You can switch modes whenever you like.",
+    title: "Voice or text ordering",
+    description: "Use the voice and text switch whenever you like. Voice needs microphone permission; typing works without it.",
     targets: ["voice-type"],
     fallbacks: ["scene-dock"],
   },
   {
-    title: "Dish cards",
-    description: "Your suggestions appear here with price, spice, and safety details. Nothing is added by this tour.",
-    targets: ["dish-cards"],
-    fallbacks: ["scene-props"],
+    title: "Preferences and food safety",
+    description: "Open your account menu to review your profile. Preferences help filter real recommendations and are checked again when saved dishes are used.",
+    targets: ["profile-strip"],
+    fallbacks: ["scene-header"],
+  },
+  {
+    title: "Dish recommendations",
+    description: "Real dish cards show price, spice, rating, and allergen information. The cards below are sample-only and cannot add food to your order.",
+    targets: ["tour-dishes-preview"],
   },
   {
     title: "Your cart",
-    description: "The notepad shows what you have chosen so far. On a phone, tap the order pill to open it.",
-    targets: ["cart-panel", "cart-panel-mobile"],
-    fallbacks: ["scene-props"],
+    description: "The notepad keeps track of your real choices. This illustrative cart is separate and leaves your actual cart untouched.",
+    targets: ["tour-cart-preview"],
   },
   {
-    title: "Save a regular",
-    description: "Tap a dish heart to save it. Regulars are checked again against your current profile when used.",
-    targets: ["regulars-heart"],
-    fallbacks: ["dish-cards", "scene-props"],
+    title: "Save your regulars",
+    description: "A heart saves a dish for next time. Try the sample heart; it changes only inside this preview and is discarded when the tour closes.",
+    targets: ["tour-heart-preview"],
   },
   {
-    title: "Preview before confirming",
-    description: "Review the bill first. Nothing is ordered until you confirm a fresh preview with a new explicit yes.",
-    targets: ["preview-confirm-button", "preview-confirm"],
-    fallbacks: ["cart-panel", "cart-panel-mobile", "scene-props"],
+    title: "Review before confirming",
+    description: "A real checkout shows its bill first. Nothing is ordered until you confirm a fresh preview with a new explicit yes.",
+    targets: ["tour-checkout-preview"],
   },
   {
     title: "Track an order",
-    description: "After a real order, its tracker appears here. This tour will not create an order for you.",
-    targets: ["order-tracker"],
-    fallbacks: ["tracker-container", "scene-header"],
+    description: "After a real order, follow its progress from the kitchen to delivery. This timeline is only an illustration.",
+    targets: ["tour-tracking-preview"],
   },
   {
     title: "Orders and reorder",
-    description: "Open your account menu for Orders. Reorder rebuilds your cart and still needs a fresh preview and yes.",
-    targets: ["orders-reorder"],
-    fallbacks: ["profile-strip", "scene-header"],
+    description: "The account menu opens your order history. Reorder rebuilds your cart and checks current diet, allergens, and restaurant availability again.",
+    targets: ["tour-orders-preview"],
+    fallbacks: ["profile-strip"],
   },
   {
-    title: "Do it for me",
-    description: "Complete preferences help Raju choose safely and stay within budget. Even then, a preview and your later yes are required.",
-    targets: ["do-it-for-me"],
+    title: "Kitchen activity and transparency",
+    description: "Kitchen notes explain tool activity and safety blocks. The example below is fixed preview data; it makes no API calls.",
+    targets: ["tour-kitchen-preview"],
+  },
+  {
+    title: `Meet ${WAITER_NAME} again`,
+    description: "That’s the tour. Replay it from your account menu whenever you want, or review any topic below. Do it for me can build a safe preview after your preferences are complete; it still waits for your later yes.",
+    targets: ["scene-header"],
     fallbacks: ["scene-dock"],
-  },
-  {
-    title: "Kitchen notes",
-    description: "Kitchen notes show tool activity and safety blocks after real interactions. The tour adds no sample data.",
-    targets: ["tool-trace"],
-    fallbacks: ["kitchen-notes", "scene-header"],
   },
 ];
 
+type TourProgress = { step: number; visited: number[] };
+const progressKey = (userKey: string) => `twiggy:tour-progress:${userKey}`;
+
+function readProgress(userKey: string): TourProgress {
+  try {
+    const raw = sessionStorage.getItem(progressKey(userKey));
+    if (!raw) return { step: 0, visited: [0] };
+    const parsed = JSON.parse(raw) as Partial<TourProgress>;
+    const step = Number.isInteger(parsed.step) ? Math.min(steps.length - 1, Math.max(0, parsed.step!)) : 0;
+    const visited = Array.isArray(parsed.visited)
+      ? [...new Set(parsed.visited.filter((value): value is number => Number.isInteger(value) && value >= 0 && value < steps.length))]
+      : [];
+    return { step, visited: [...new Set([...visited, step])] };
+  } catch {
+    return { step: 0, visited: [0] };
+  }
+}
+
+function saveProgress(userKey: string, progress: TourProgress) {
+  try {
+    sessionStorage.setItem(progressKey(userKey), JSON.stringify(progress));
+  } catch {
+    // The tour remains usable when session storage is unavailable.
+  }
+}
+
+function clearProgress(userKey: string) {
+  try {
+    sessionStorage.removeItem(progressKey(userKey));
+  } catch {
+    // Completion must not depend on browser storage.
+  }
+}
+
 export function FirstLoginTour({
   open,
+  userKey,
   onOpenChange,
   onComplete,
 }: {
   open: boolean;
+  userKey: string;
   onOpenChange: (open: boolean) => void;
   onComplete: () => Promise<void>;
 }) {
-  const [step, setStep] = useState(0);
+  const [progress, setProgress] = useState<TourProgress & { userKey: string }>(() => ({
+    ...readProgress(userKey),
+    userKey,
+  }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const savingRef = useRef(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const currentProgress = progress.userKey === userKey ? progress : { ...readProgress(userKey), userKey };
+  const step = currentProgress.step;
   const current = steps[step]!;
 
   useEffect(() => {
-    if (!open) return;
-    setStep(0);
-    setError("");
-  }, [open]);
+    if (progress.userKey !== userKey) setProgress({ ...readProgress(userKey), userKey });
+  }, [progress.userKey, userKey]);
+
+  useEffect(() => {
+    if (!open || progress.userKey !== userKey) return;
+    saveProgress(userKey, progress);
+  }, [open, progress, userKey]);
 
   useEffect(() => {
     if (!open) return;
+    setError("");
     titleRef.current?.focus();
-    const target = [...current.targets, ...current.fallbacks]
+    const target = [...(current.targets ?? []), ...(current.fallbacks ?? [])]
       .flatMap((name) => Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`)))
       .find((element) => element.getClientRects().length > 0);
     if (!target) return;
@@ -108,6 +148,22 @@ export function FirstLoginTour({
     return () => target.classList.remove("tour-highlight");
   }, [current, open]);
 
+  const goToStep = (nextStep: number) => {
+    const step = Math.min(steps.length - 1, Math.max(0, nextStep));
+    setProgress((previous) => ({
+      userKey,
+      step,
+      visited: [...new Set([...(previous.userKey === userKey ? previous.visited : []), step])],
+    }));
+  };
+
+  const restart = () => setProgress({ userKey, step: 0, visited: [0] });
+
+  const pause = () => {
+    saveProgress(userKey, currentProgress);
+    onOpenChange(false);
+  };
+
   const complete = async () => {
     if (savingRef.current) return;
     savingRef.current = true;
@@ -115,6 +171,8 @@ export function FirstLoginTour({
     setError("");
     try {
       await onComplete();
+      clearProgress(userKey);
+      setProgress({ userKey, step: 0, visited: [0] });
       onOpenChange(false);
     } catch (completionError) {
       setError(completionError instanceof Error ? completionError.message : "Could not save your tour progress. Please try again.");
@@ -129,15 +187,22 @@ export function FirstLoginTour({
       open={open}
       onOpenChange={(nextOpen) => {
         if (nextOpen) onOpenChange(true);
-        else void complete();
+        else pause();
       }}
     >
       <DialogContent className="tour-dialog-content">
         <p className="eyebrow" aria-live="polite">Step {step + 1} of {steps.length}</p>
         <DialogTitle ref={titleRef} tabIndex={-1}>{current.title}</DialogTitle>
         <DialogDescription>{current.description}</DialogDescription>
+        <TourPreview step={step} />
+        {step === steps.length - 1 && (
+          <TourChecklist visited={currentProgress.visited} onReview={goToStep} />
+        )}
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="tour-actions">
+          <button type="button" className="text-button" onClick={restart} disabled={saving || step === 0}>
+            Restart
+          </button>
           <button type="button" className="secondary" onClick={() => void complete()} disabled={saving}>
             Skip tour
           </button>
@@ -145,15 +210,20 @@ export function FirstLoginTour({
             <button
               type="button"
               className="secondary"
-              onClick={() => setStep((index) => Math.max(0, index - 1))}
+              onClick={() => goToStep(step - 1)}
               disabled={saving || step === 0}
             >
               Back
             </button>
             {step < steps.length - 1 ? (
-              <button type="button" className="primary" onClick={() => setStep((index) => index + 1)} disabled={saving}>
-                Next
-              </button>
+              <>
+                <button type="button" className="secondary tour-save-exit" onClick={pause} disabled={saving}>
+                  Save &amp; exit
+                </button>
+                <button type="button" className="primary" onClick={() => goToStep(step + 1)} disabled={saving}>
+                  Next
+                </button>
+              </>
             ) : (
               <button type="button" className="primary" onClick={() => void complete()} disabled={saving}>
                 Finish

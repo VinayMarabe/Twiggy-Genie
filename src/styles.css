@@ -3325,6 +3325,205 @@ textarea {
 .tour-actions button {
   min-height: 44px;
 }
+.tour-actions .tour-save-exit {
+  display: inline-flex;
+}
+.tour-preview-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in oklch, var(--secondary) 45%, var(--card));
+}
+.tour-preview-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--safe);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.tour-pref-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tour-pref-grid span,
+.tour-order-card,
+.tour-checkout-card {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+.tour-pref-grid small,
+.tour-order-card span,
+.tour-checkout-card span {
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.tour-pref-grid strong,
+.tour-order-card strong {
+  font-size: 12px;
+}
+.tour-dish-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+.tour-preview-card,
+.tour-preview-card .dish-body,
+.tour-preview-card .dish-info {
+  min-width: 0;
+}
+.tour-preview-card .dish-body:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.tour-preview-card .dish-photo {
+  display: grid;
+  place-items: center;
+  background: var(--warning-bg);
+}
+.tour-food-art {
+  font-size: 36px;
+}
+.tour-preview-card .dish-info {
+  padding: 9px;
+}
+.tour-preview-card .dish-info h3 {
+  overflow-wrap: anywhere;
+}
+.tour-preview-card .dish-meta {
+  gap: 5px;
+}
+.tour-preview-card .dish-meta > span:last-child {
+  display: none;
+}
+.tour-preview-card .dish-footer {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 7px;
+}
+.tour-preview-card .dish-footer > span:first-child {
+  flex: 1 1 100%;
+}
+.tour-preview-card .regular-heart {
+  min-width: 36px;
+  min-height: 36px;
+}
+.tour-preview-card .add-button {
+  min-width: 64px;
+  min-height: 36px;
+  padding: 6px;
+}
+.tour-card-note {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted-foreground);
+  font-size: 9px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.tour-cart-preview .eyebrow {
+  color: var(--muted-foreground);
+}
+.tour-line-item,
+.tour-checkout-card > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+.tour-total {
+  padding-top: 9px;
+  border-top: 1px dashed var(--border);
+  font-weight: 800;
+}
+.tour-checkout-card > p,
+.tour-safety-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--safe);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.tour-checkout-card .primary:disabled {
+  opacity: 0.72;
+}
+.tour-timeline {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tour-timeline li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.tour-timeline li > span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card);
+  font-size: 10px;
+}
+.tour-timeline li.complete {
+  color: var(--safe);
+}
+.tour-timeline li.complete > span {
+  border-color: var(--safe);
+  background: var(--safe-bg);
+}
+.tour-order-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.tour-order-card .secondary:disabled {
+  min-height: 36px;
+  padding: 8px;
+}
+.tour-checklist {
+  display: grid;
+  gap: 4px;
+}
+.tour-checklist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+}
+.tour-checklist-row > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.tour-checklist-row svg {
+  color: var(--safe);
+}
+.tour-checklist-row .text-button {
+  min-height: 32px;
+  color: var(--primary);
+}
 .tour-highlight {
   position: relative !important;
   z-index: 51 !important;
@@ -3497,6 +3696,19 @@ textarea {
 @media (max-width: 420px) {
   .tour-dialog-content {
     padding: 20px;
+  }
+  .tour-dish-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tour-actions {
+    justify-content: space-between;
+  }
+  .tour-actions > div {
+    gap: 5px;
+  }
+  .tour-actions button {
+    padding-inline: 10px;
+    font-size: 11px;
   }
   .tour-actions {
     align-items: stretch;

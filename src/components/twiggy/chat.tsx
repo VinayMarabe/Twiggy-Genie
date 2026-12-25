@@ -67,7 +67,7 @@ export function TopBar() {
                 void navigate({ to: "/chat" });
               }}>
                 <Sparkles size={15} />
-                Replay tour
+                Take a tour
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link to="/login" onClick={() => logout()}>
@@ -158,35 +158,42 @@ export function ToolTrace({ tools }: { tools: ToolCall[] }) {
     </div>
   );
 }
-export function DishCard({ dish }: { dish: Dish }) {
+export function DishCard({ dish, tourPreview = false }: { dish: Dish; tourPreview?: boolean }) {
+  const [previewRegular, setPreviewRegular] = useState(false);
   const { cart, send, setDetail, profile, busy, regulars, saveRegular, removeRegular } = useApp();
   const currentTime = usePrefs((state) => state.currentTime);
   const item = cart.items.find((i) => i.dish.id === dish.id);
-  const isRegular = regulars.some((regular) => regular.dishId === dish.id);
+  const isRegular = tourPreview ? previewRegular : regulars.some((regular) => regular.dishId === dish.id);
   const restaurant = restaurants.find((r) => r.id === dish.restaurantId);
   const open = restaurant ? isRestaurantOpenAt(restaurant, currentTime) : dish.restaurantOpen !== false;
   const closed = !open;
-  const reason = blockedReason(dish, profile, currentTime);
+  const reason = tourPreview ? null : blockedReason(dish, profile, currentTime);
   const restaurantName = dish.restaurantName ?? restaurant?.name ?? "Restaurant";
   const openHours = dish.restaurantOpenHours ?? restaurant?.openHours;
+  const cardItem = tourPreview ? null : item;
   return (
-    <article className={`dish-card ${closed ? "closed" : ""}`}>
+    <article className={`dish-card ${!tourPreview && closed ? "closed" : ""} ${tourPreview ? "tour-preview-card" : ""}`}>
       <button
         className="dish-body"
-        onClick={() => setDetail(dish)}
+        disabled={tourPreview}
+        onClick={() => { if (!tourPreview) setDetail(dish); }}
         aria-label={`View ${dish.name}`}
       >
         <div className="dish-photo">
-          <img
-            src={dish.image}
-            alt={dish.name}
-            loading="lazy"
-            onError={(e) => {
-              e.currentTarget.style.display = "none";
-            }}
-          />
+          {tourPreview ? (
+            <span className="tour-food-art" aria-hidden="true">{dish.isVeg ? "🥘" : "🍛"}</span>
+          ) : (
+            <img
+              src={dish.image}
+              alt={dish.name}
+              loading="lazy"
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+              }}
+            />
+          )}
           <span className={`veg-dot ${dish.isVeg ? "" : "nonveg"}`} />
-          {closed && <span className="closed-label">Closed · hours {openHours ?? "unavailable"}</span>}
+          {!tourPreview && closed && <span className="closed-label">Closed · hours {openHours ?? "unavailable"}</span>}
         </div>
         <div className="dish-info">
           <span className="micro muted">{restaurantName}</span>
@@ -207,11 +214,14 @@ export function DishCard({ dish }: { dish: Dish }) {
             <Clock size={12} />
             {dish.etaMinutes ?? dish.prepMinutes + 6} min
           </p>
+          {tourPreview && <span className="tour-card-note">Preview only · {dish.allergens.length ? `Contains ${dish.allergens.join(", ")}` : "Allergen details shown"}</span>}
         </div>
       </button>
       <div className="dish-footer">
         <span className={reason ? "micro muted" : "safe micro"}>
-          {reason ? (
+          {tourPreview ? (
+            "Sample · not added"
+          ) : reason ? (
             "Unavailable for you"
           ) : (
             <>
@@ -225,12 +235,17 @@ export function DishCard({ dish }: { dish: Dish }) {
           data-tour="regulars-heart"
           aria-label={isRegular ? `Remove ${dish.name} from regulars` : `Add ${dish.name} to regulars`}
           title={isRegular ? "Remove from regulars" : "Add to regulars"}
-          onClick={() => void (isRegular ? removeRegular(dish.id) : saveRegular(dish.id))}
+          onClick={() => {
+            if (tourPreview) setPreviewRegular((saved) => !saved);
+            else void (isRegular ? removeRegular(dish.id) : saveRegular(dish.id));
+          }}
         >
           <Heart size={15} fill={isRegular ? "currentColor" : "none"} />
         </button>
-        {item ? (
-          <QuantityStepper id={dish.id} quantity={item.quantity} />
+        {tourPreview ? (
+          <button type="button" className="add-button" disabled>Preview</button>
+        ) : cardItem ? (
+          <QuantityStepper id={dish.id} quantity={cardItem.quantity} />
         ) : (
           <button
             className="add-button"

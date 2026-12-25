@@ -76,7 +76,7 @@ curl.exe -X POST "http://localhost:8787/api/eval/token" `
 | Diet/allergen/availability checks, preview, confirmation ID, and explicit later yes | Done | Enforced in server services; no order should be placed by a preview, regular, reorder, or Do it for me request alone. |
 | Regulars, guarded reorder, order history, and agent memory | Done | User-scoped REST and Genie flows; guarded paths recheck current profile data. |
 | Do it for me | Done | Requires complete preferences, builds a cart and preview, and still requires a later explicit yes. |
-| First-login tour and replay | Done | Persisted through the profile API; browser and mobile behavior still need a manual check. |
+| First-login tour and replay | Done | 11-step adaptive tour is available any time from the account menu; includes isolated sample previews, save/resume, restart, and a review checklist. Demo items never enter cart/order state. |
 | Eight-tool MCP endpoint | Done | Local setup documented; no deployed endpoint or external-client session has been verified. |
 | Render/Docker deployment setup | Partial | Configuration is checked in; deployment, live URLs, and production configuration are unverified. |
 | Published live URLs / verified production run | Not done | No live endpoint or production run is claimed. |

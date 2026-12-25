@@ -10,7 +10,7 @@ import {
   Play,
   Plus,
   ReceiptText,
-  RotateCcw,
+  Sparkles,
   ShieldAlert,
   UserRound,
 } from "lucide-react";
@@ -125,8 +125,8 @@ function SceneHeader({ onTranscript, onNotes, onReplayTour }: { onTranscript: ()
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={onReplayTour}>
-              <RotateCcw size={15} />
-              Replay tour
+              <Sparkles size={15} />
+              Take a tour
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link to="/profile" data-tour="profile-link">
@@ -433,10 +433,10 @@ export function Scene() {
     }
   }, [user, seated, profile.tourCompleted]);
   useEffect(() => {
-    if (!tourReplayRequested || !seated) return;
+    if (!tourReplayRequested) return;
     setTourOpen(true);
     clearTourReplay();
-  }, [tourReplayRequested, seated, clearTourReplay]);
+  }, [tourReplayRequested, clearTourReplay]);
   useEffect(() => {
     if (user?.preferencesComplete === false && usePrefs.getState().doItForMe) {
       updatePrefs({ doItForMe: false });
@@ -545,7 +545,12 @@ export function Scene() {
           </div>
         </DialogContent>
       </Dialog>
-      <FirstLoginTour open={tourOpen} onOpenChange={setTourOpen} onComplete={completeTour} />
+      <FirstLoginTour
+        open={tourOpen}
+        userKey={userId ?? "guest"}
+        onOpenChange={setTourOpen}
+        onComplete={completeTour}
+      />
       <TranscriptDrawer open={transcript} onOpenChange={setTranscript} />
       <KitchenNotesDrawer open={notes} onOpenChange={setNotes} />
       <SceneDialogs />

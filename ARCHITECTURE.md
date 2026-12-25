@@ -135,6 +135,8 @@ erDiagram
 
 The preferences/tour/regulars schema extension is [`server/sql/002_regulars_prefs_tour.sql`](server/sql/002_regulars_prefs_tour.sql). It is applied manually in Supabase; application startup does not run migrations.
 
+The first-login tour uses real scene controls when available and isolated sample-only previews for empty states. Preview cards reuse the dish-card component in a no-side-effects mode; sample cart, checkout, tracking, order-history, and tool-trace content is local to the tour and never calls ordering APIs. The current step is saved per user in session storage so the tour can be paused and resumed, and the feature guide can jump back to topics.
+
 ## Trade-offs and safeguards
 
 - **Status from time:** order progress is derived from `placed_at` and elapsed time, avoiding a scheduler but making transitions depend on API reads.
