@@ -365,16 +365,54 @@ export class MockTwiggyApi implements TwiggyApi {
     this.readHistory();
   }
   accessToken() { return null; }
-  async restoreSession() { return null; }
+  async restoreSession() {
+    try {
+      const saved = localStorage.getItem("twiggy.demo_user");
+      if (!saved) return null;
+      const user = JSON.parse(saved) as User;
+      this.historyKey = `twiggy.orders:${user.id}`;
+      this.readHistory();
+      return user;
+    } catch {
+      return null;
+    }
+  }
   async login(email: string, password: string): Promise<User> {
-    void email; void password;
-    throw new Error("Connect to the Twiggy API to sign in.");
+    if (!email.trim() || !password) throw new Error("Enter your email and password.");
+    const user: User = {
+      id: `demo-${email.trim().toLowerCase()}`,
+      name: email.split("@")[0] || "Food lover",
+      email: email.trim(),
+      profile: { ...defaultProfile, tourCompleted: false },
+      preferencesComplete: true,
+      missingPreferences: [],
+    };
+    this.historyKey = `twiggy.orders:${user.id}`;
+    this.readHistory();
+    try { localStorage.setItem("twiggy.demo_user", JSON.stringify(user)); } catch { /* ignore */ }
+    return user;
   }
   async register(name: string, email: string, password: string): Promise<User> {
-    void name; void email; void password;
-    throw new Error("Connect to the Twiggy API to create an account.");
+    if (!name.trim() || !email.trim() || password.length < 8) {
+      throw new Error("Enter your name, email, and an 8+ character password.");
+    }
+    const user: User = {
+      id: `demo-${email.trim().toLowerCase()}`,
+      name: name.trim(),
+      email: email.trim(),
+      profile: { ...defaultProfile, tourCompleted: false },
+      preferencesComplete: false,
+      missingPreferences: ["allergensConfirmed", "address"],
+    };
+    this.historyKey = `twiggy.orders:${user.id}`;
+    this.readHistory();
+    try { localStorage.setItem("twiggy.demo_user", JSON.stringify(user)); } catch { /* ignore */ }
+    return user;
   }
-  async logout() { this.resetUser(); }
+  async logout() {
+    try { localStorage.removeItem("twiggy.demo_user"); } catch { /* ignore */ }
+    this.resetUser();
+  }
   async saveProfile(p: Profile) {
     return { ...p };
   }
@@ -678,6 +716,7 @@ export async function* readSSE<T>(url: string, body?: unknown, extraHeaders: Rec
     await reader.cancel();
   }
 }
-export const api: TwiggyApi = import.meta.env["VITE_API_BASE_URL"]
-  ? new HttpTwiggyApi(import.meta.env["VITE_API_BASE_URL"])
+const apiBase = String(import.meta.env["VITE_API_BASE_URL"] ?? "").trim();
+export const api: TwiggyApi = apiBase
+  ? new HttpTwiggyApi(apiBase)
   : new MockTwiggyApi();

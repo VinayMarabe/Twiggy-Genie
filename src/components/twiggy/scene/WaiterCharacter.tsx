@@ -89,13 +89,19 @@ function Limb({
   return (
     <g transform={`translate(${x} ${y})`}>
       <g className="raju-part" style={rotate(arm.s)}>
-        <line y2="70" strokeWidth="39" {...edge} />
-        <line y2="70" strokeWidth="36" {...sleeve} />
-        <g transform="translate(0 70)">
+        <line y2="68" strokeWidth="38" {...edge} />
+        <g transform="translate(0 68)">
           <g className="raju-part" style={rotate(arm.e)}>
             <g className={`raju-forearm-${side}`}>
-              <line y2="66" strokeWidth="33" {...edge} />
-              <line y2="66" strokeWidth="30" {...sleeve} />
+              <line y2="64" strokeWidth="32" {...edge} />
+            </g>
+          </g>
+        </g>
+        <line y2="68" strokeWidth="34" {...sleeve} />
+        <g transform="translate(0 68)">
+          <g className="raju-part" style={rotate(arm.e)}>
+            <g className={`raju-forearm-${side}`}>
+              <line y2="64" strokeWidth="28" {...sleeve} />
               {children}
             </g>
           </g>
@@ -241,7 +247,7 @@ function Brow({ x, pose }: { x: number; pose: [number, number] }) {
 
 /** The waiter: a layered SVG whose parts follow the pose from useWaiterState. */
 export function WaiterCharacter({ view }: { view: WaiterView }) {
-  const { state, pose } = view;
+  const { state, rajuState, pose } = view;
   const skin = usePrefs((s) => s.skin);
   const lines = useApp((s) => s.cart.items.length);
   const ticks = useApp((s) => !!s.pending);
@@ -269,10 +275,11 @@ export function WaiterCharacter({ view }: { view: WaiterView }) {
     <svg
       ref={svg}
       viewBox="-40 0 480 520"
-      className={`raju raju-skin-${skin} raju-${state} ${pose.anim ? `raju-do-${pose.anim}` : ""}`}
+      className={`raju raju-skin-${skin} raju-${state} raju-state-${rajuState} ${pose.anim ? `raju-do-${pose.anim}` : ""}`}
       role="img"
       aria-label={`${WAITER_NAME}, your waiter`}
       data-state={state}
+      data-raju-state={rajuState}
     >
       <g
         className="raju-part raju-body"

@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { WAITER_NAME } from "@/lib/config";
 import { useApp } from "@/lib/store";
+import { ContextualHint } from "../ContextualHint";
 import { DishCard } from "../chat";
 
 /** The dishes the waiter is offering, as a board of cards beside him. */
@@ -22,6 +23,7 @@ export function MenuBoard() {
           <h2>
             {WAITER_NAME}’s picks <span>{board.length} on the board</span>
           </h2>
+          <ContextualHint id="favourites" />
           <div className="menu-board-tray">
             {board.map((dish) => (
               <DishCard dish={dish} key={dish.id} />

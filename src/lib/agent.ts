@@ -99,13 +99,15 @@ async function loadBackendDataset(base: string, token: string) {
   loadedDatasetBase = base;
 }
 
+const backendBaseUrl = () => String(import.meta.env["VITE_API_BASE_URL"] ?? "").trim();
+
 export function backendAgentEnabled() {
-  return Boolean(import.meta.env["VITE_API_BASE_URL"]);
+  return Boolean(backendBaseUrl());
 }
 
 /** Stream status changes for an owned backend order. */
 export async function* watchBackendOrder(profile: Profile, orderId: string, currentTime?: string) {
-  const base = import.meta.env["VITE_API_BASE_URL"];
+  const base = backendBaseUrl();
   if (!base) return;
   const token = await backendToken(base, profile);
   yield* readSSE<{ id: string; status: Order["status"] }>(
@@ -120,7 +122,7 @@ export async function* watchBackendOrder(profile: Profile, orderId: string, curr
 
 /** Load this user's durable backend history and adapt database rows to the UI order model. */
 export async function loadBackendOrders(profile: Profile): Promise<Order[]> {
-  const base = import.meta.env["VITE_API_BASE_URL"];
+  const base = backendBaseUrl();
   if (!base) return [];
   const token = await backendToken(base, profile);
   await loadBackendDataset(base, token);
@@ -162,7 +164,7 @@ export async function updateBackendCart(
   replaceCart = false,
   currentTime?: string,
 ): Promise<Cart> {
-  const base = import.meta.env["VITE_API_BASE_URL"];
+  const base = backendBaseUrl();
   if (!base) throw new Error("Backend chat is not configured.");
   const token = await backendToken(base, profile);
   const response = await fetch(`${base.replace(/\/$/, "")}/api/cart/items`, {
@@ -189,7 +191,7 @@ function localCart(payload: any): Cart {
 }
 
 export async function loadBackendCart(profile: Profile, currentTime?: string): Promise<Cart> {
-  const base = import.meta.env["VITE_API_BASE_URL"];
+  const base = backendBaseUrl();
   if (!base) throw new Error("Backend chat is not configured.");
   const token = await backendToken(base, profile);
   await loadBackendDataset(base, token);
@@ -555,7 +557,7 @@ async function pause(ms: number) {
   await new Promise((r) => setTimeout(r, ms));
 }
 export async function* streamAgent(query: string, ctx: AgentContext): AsyncGenerator<AgentEvent> {
-  const base = import.meta.env["VITE_API_BASE_URL"];
+  const base = backendBaseUrl();
   if (base) {
     const token = await backendToken(base, ctx.profile);
     await loadBackendDataset(base, token);

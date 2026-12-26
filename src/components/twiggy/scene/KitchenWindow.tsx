@@ -3,6 +3,7 @@ import { ChefHat } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { restaurants } from "@/lib/api";
 import { useApp } from "@/lib/store";
+import { ContextualHint } from "../ContextualHint";
 import { OrderTracker } from "../cart";
 
 const LABEL = {
@@ -43,6 +44,7 @@ export function KitchenWindow() {
         </button>
       </PopoverTrigger>
       <PopoverContent className="kitchen-popover" align="center">
+        <ContextualHint id="tracking" />
         {shownOrders.length > 1 && <div className="tracker-switcher" aria-label="Switch active order">
           {shownOrders.map((tracked, index) => {
             const restaurant = restaurants.find((row) => row.id === tracked.preview.restaurantId)?.name ?? "Restaurant";

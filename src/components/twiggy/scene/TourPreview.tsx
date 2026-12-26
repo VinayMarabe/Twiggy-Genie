@@ -1,4 +1,5 @@
-import { Check, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { Check, Minus, Plus, ShieldCheck } from "lucide-react";
 import type { Dish, ToolCall } from "@/lib/api";
 import { DishCard, ToolTrace } from "../chat";
 
@@ -88,14 +89,41 @@ function DishPreview({ heart = false }: { heart?: boolean }) {
 }
 
 function CartPreview() {
+  const [paneerQty, setPaneerQty] = useState(1);
+  const [dalQty, setDalQty] = useState(1);
+  const subtotal = paneerQty * 289 + dalQty * 219;
   return (
     <section className="tour-preview-panel tour-cart-preview" data-tour="tour-cart-preview">
       <PreviewLabel />
       <p className="eyebrow">SAMPLE SPICE KITCHEN</p>
-      <div className="tour-line-item"><span>Paneer Tikka × 1</span><strong>₹289</strong></div>
-      <div className="tour-line-item"><span>Dal Tadka &amp; Rice × 1</span><strong>₹219</strong></div>
-      <div className="tour-line-item tour-total"><span>Illustrative subtotal</span><strong>₹508</strong></div>
-      <p className="small muted">This sample is separate from your real cart, which stays unchanged.</p>
+      <div className="tour-line-item">
+        <span>Paneer Tikka</span>
+        <div className="tour-mini-stepper">
+          <button type="button" aria-label="Decrease sample Paneer Tikka" onClick={() => setPaneerQty((q) => Math.max(0, q - 1))}>
+            <Minus size={12} />
+          </button>
+          <span>{paneerQty}</span>
+          <button type="button" aria-label="Increase sample Paneer Tikka" onClick={() => setPaneerQty((q) => Math.min(5, q + 1))}>
+            <Plus size={12} />
+          </button>
+        </div>
+        <strong>₹{paneerQty * 289}</strong>
+      </div>
+      <div className="tour-line-item">
+        <span>Dal Tadka &amp; Rice</span>
+        <div className="tour-mini-stepper">
+          <button type="button" aria-label="Decrease sample Dal Tadka" onClick={() => setDalQty((q) => Math.max(0, q - 1))}>
+            <Minus size={12} />
+          </button>
+          <span>{dalQty}</span>
+          <button type="button" aria-label="Increase sample Dal Tadka" onClick={() => setDalQty((q) => Math.min(5, q + 1))}>
+            <Plus size={12} />
+          </button>
+        </div>
+        <strong>₹{dalQty * 219}</strong>
+      </div>
+      <div className="tour-line-item tour-total"><span>Illustrative subtotal</span><strong>₹{subtotal}</strong></div>
+      <p className="small muted">Try +/- above. This sample is isolated from your real cart, which stays untouched.</p>
     </section>
   );
 }

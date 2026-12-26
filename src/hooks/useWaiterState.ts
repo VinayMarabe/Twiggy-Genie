@@ -3,6 +3,19 @@ import type { Emotion, Gesture } from "@/lib/agent";
 import { useApp } from "@/lib/store";
 import { useVoice } from "@/lib/voice-state";
 
+export type RajuState =
+  | "idle"
+  | "greeting"
+  | "listening"
+  | "thinking"
+  | "speaking"
+  | "recommending"
+  | "excited"
+  | "success"
+  | "error"
+  | "apologetic"
+  | "farewell";
+
 export type MouthShape = "smile" | "big" | "neutral" | "worried" | "sheepish";
 /** Shoulder and elbow angles in degrees. 0 hangs straight down. */
 export interface Arm {
@@ -158,9 +171,36 @@ const between = (min: number, max: number) => min + Math.random() * (max - min);
 
 export interface WaiterView {
   state: Emotion;
+  rajuState: RajuState;
   pose: Pose;
   /** A tool is taking long: he glances toward the kitchen. */
   longWait: boolean;
+}
+
+function mapEmotionToRajuState(
+  state: Emotion,
+  opts: { paused: boolean; hasBlocked: boolean; hasActiveOrder: boolean },
+): RajuState {
+  if (opts.hasBlocked) return "error";
+  if (opts.paused) return "farewell";
+  switch (state) {
+    case "celebrating":
+      return opts.hasActiveOrder ? "success" : "excited";
+    case "concerned":
+      return "error";
+    case "confirming":
+      return "excited";
+    case "clarifying":
+      return "thinking";
+    case "greeting":
+    case "listening":
+    case "thinking":
+    case "speaking":
+    case "recommending":
+    case "apologetic":
+    case "idle":
+      return state;
+  }
 }
 /**
  * The waiter's state machine. Picks his state from what the conversation is doing,
@@ -285,5 +325,13 @@ export function useWaiterState(): WaiterView {
     pose.eyeL = Math.min(pose.eyeL, 0.08);
     pose.eyeR = Math.min(pose.eyeR, 0.08);
   }
-  return { state, pose, longWait };
+  const paused = useVoice((s) => s.paused);
+  const blockedFlash = useApp((s) => s.blockedFlash);
+  const activeOrder = useApp((s) => s.activeOrder);
+  const rajuState = mapEmotionToRajuState(state, {
+    paused,
+    hasBlocked: !!blockedFlash,
+    hasActiveOrder: !!activeOrder,
+  });
+  return { state, rajuState, pose, longWait };
 }

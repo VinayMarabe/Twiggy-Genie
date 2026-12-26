@@ -3,6 +3,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/compone
 import { WAITER_NAME } from "@/lib/config";
 import { useApp } from "@/lib/store";
 import { restaurants } from "@/lib/api";
+import { ContextualHint } from "../ContextualHint";
 import { CartItems, Totals } from "../cart";
 
 function useOrderSummary() {
@@ -25,6 +26,7 @@ function NotepadPage() {
     <div className="notepad-page">
       {cart.items.length ? (
         <>
+          <ContextualHint id="cart" />
           <p className="notepad-from">
             {restaurants.find((r) => r.id === cart.restaurantId)?.name}
           </p>

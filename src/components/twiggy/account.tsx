@@ -6,6 +6,7 @@ import { api, restaurants } from "@/lib/api";
 import { useApp } from "@/lib/store";
 import { usePrefs } from "@/lib/prefs";
 import { Logo, GenieLamp } from "./brand";
+import { ContextualHint } from "./ContextualHint";
 import { ProfileFields } from "./profile";
 import { TopBar } from "./chat";
 import { OrderTracker } from "./cart";
@@ -250,6 +251,7 @@ export function OrdersScreen() {
           </h1>
           <p className="muted">Good meals are worth remembering.</p>
         </div>
+        <ContextualHint id="reorder" active={orders.length > 0} />
         <section className="settings-card regulars-panel" aria-labelledby="regulars-heading">
           <div className="between">
             <div>

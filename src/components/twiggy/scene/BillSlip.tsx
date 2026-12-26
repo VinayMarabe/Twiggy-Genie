@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useApp } from "@/lib/store";
+import { ContextualHint } from "../ContextualHint";
 import { CartPreviewCard } from "../cart";
 
 /** The order preview as a paper bill: total, ETA, warnings, Confirm and Edit. */
@@ -18,6 +19,7 @@ export function BillSlip() {
           exit={{ opacity: 0, y: 30 }}
           transition={{ duration: 0.35, ease: "easeOut" }}
         >
+          <ContextualHint id="checkout" />
           <CartPreviewCard preview={pending} />
         </motion.section>
       )}

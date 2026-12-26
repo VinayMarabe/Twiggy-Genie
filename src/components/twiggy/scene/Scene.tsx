@@ -39,6 +39,7 @@ import { useVoiceInput } from "@/hooks/useVoiceInput";
 import { stopSpeaking, useVoiceOutput } from "@/hooks/useVoiceOutput";
 import { useWaiterState } from "@/hooks/useWaiterState";
 import { Logo } from "../brand";
+import { resetContextualHints } from "../ContextualHint";
 import { BillSlip } from "./BillSlip";
 import { CaptionBar } from "./CaptionBar";
 import { KitchenNotesDrawer } from "./KitchenNotesDrawer";
@@ -127,6 +128,13 @@ function SceneHeader({ onTranscript, onNotes, onReplayTour }: { onTranscript: ()
             <DropdownMenuItem onSelect={onReplayTour}>
               <Sparkles size={15} />
               Take a tour
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => {
+              resetContextualHints();
+              toast.success("Helpful tips restored");
+            }}>
+              <Sparkles size={15} />
+              Reset helpful tips
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link to="/profile" data-tour="profile-link">
