@@ -189,14 +189,23 @@ class WebSpeechInput implements VoiceInput {
     }
     if (text) this.handlers?.onFinal(text, this.startedAt);
   }
-  /** Loudness meter for the waveform. Skipped on touch devices, where a second mic
-   * stream can block the recogniser. */
+  /** Loudness meter for the waveform. Skipped on touch devices or Bluetooth headsets,
+   * where a second mic stream can block recognition or force HFP speaker fallback. */
   private meter() {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return;
     if (window.matchMedia?.("(pointer: coarse)").matches) return;
-    navigator.mediaDevices
-      .getUserMedia({ audio: true })
-      .then((stream) => {
+    const startMeter = async () => {
+      try {
+        if (navigator.mediaDevices.enumerateDevices) {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const hasBluetoothHeadset = devices.some(
+            (d) =>
+              d.kind === "audioinput" &&
+              /bluetooth|hands-free|airpods|buds|headset|wh-|wf-/i.test(d.label),
+          );
+          if (hasBluetoothHeadset) return;
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         if (!this.active) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -206,8 +215,11 @@ class WebSpeechInput implements VoiceInput {
         this.analyser = this.audio.createAnalyser();
         this.analyser.fftSize = 256;
         this.audio.createMediaStreamSource(stream).connect(this.analyser);
-      })
-      .catch(() => undefined);
+      } catch {
+        /* ignore mic meter errors */
+      }
+    };
+    void startMeter();
   }
 }
 
@@ -228,9 +240,24 @@ class CaptionOnlyOutput implements VoiceOutput {
 /** speechSynthesis with an Indian English (or Hindi) voice picked at runtime. */
 class SpeechSynthesisOutput implements VoiceOutput {
   private token = 0;
-  private broken = false;
   private timers: ReturnType<typeof setTimeout>[] = [];
   private fallback = new CaptionOnlyOutput();
+
+  constructor() {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.addEventListener?.("voiceschanged", () => {
+        window.speechSynthesis.getVoices();
+      });
+    }
+    if (typeof navigator !== "undefined" && navigator.mediaDevices?.addEventListener) {
+      navigator.mediaDevices.addEventListener("devicechange", () => {
+        if (!this.supported) return;
+        // Refresh voice/sink binding when headphones are plugged in or switched.
+        window.speechSynthesis.getVoices();
+      });
+    }
+  }
 
   get supported() {
     return typeof window !== "undefined" && "speechSynthesis" in window;
@@ -238,12 +265,12 @@ class SpeechSynthesisOutput implements VoiceOutput {
   unlock() {
     if (!this.supported) return;
     try {
-      const u = new SpeechSynthesisUtterance(" ");
-      u.volume = 0;
-      window.speechSynthesis.speak(u);
+      // Resume any suspended mobile speech queue and pre-warm voice list
+      // without queueing a conflicting silent utterance right before greeting.
+      window.speechSynthesis.resume();
       window.speechSynthesis.getVoices();
     } catch {
-      this.broken = true;
+      /* ignore unlock errors */
     }
   }
   private voice(lang: VoiceLang) {
@@ -258,13 +285,15 @@ class SpeechSynthesisOutput implements VoiceOutput {
       matchingLanguage.find((v) => v.localService) ??
       exact[0] ??
       matchingLanguage[0] ??
+      voices.find((v) => v.default) ??
+      voices[0] ??
       null
     );
   }
   speak(text: string, options: SpeakOptions) {
     this.cancel();
     const token = ++this.token;
-    if (!this.supported || this.broken) {
+    if (!this.supported) {
       this.fallback.speak(text, options);
       return;
     }
@@ -294,23 +323,32 @@ class SpeechSynthesisOutput implements VoiceOutput {
     };
     u.onend = () => settle(false);
     u.onerror = () => settle(!started);
-    // Some browsers never start speaking (no voices, blocked audio): fall back to captions.
+    // If a mobile TTS engine is slow to start or blocked, fall back to captions
+    // for this utterance without permanently disabling speech for future turns.
     this.timers.push(
       setTimeout(() => {
         if (started || settled || token !== this.token) return;
-        this.broken = true;
-        window.speechSynthesis.cancel();
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
         settle(true);
-      }, 2500),
-      setTimeout(() => settle(false), text.length * 120 + 6000),
+      }, 4500),
+      setTimeout(() => settle(false), text.length * 120 + 7000),
     );
-    window.speechSynthesis.speak(u);
+    try {
+      window.speechSynthesis.resume();
+      window.speechSynthesis.speak(u);
+    } catch {
+      settle(true);
+    }
   }
   cancel() {
     this.token++;
     this.clearTimers();
     this.fallback.cancel();
-    if (this.supported) window.speechSynthesis.cancel();
+    if (this.supported && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+      window.speechSynthesis.cancel();
+    }
   }
   private clearTimers() {
     this.timers.forEach(clearTimeout);

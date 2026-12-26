@@ -2,9 +2,34 @@
 let ctx: AudioContext | null = null;
 let murmur: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
 
+function syncHeadphoneSink(audio: AudioContext) {
+  const sinkable = audio as AudioContext & { setSinkId?: (id: string) => Promise<void> };
+  if (typeof sinkable.setSinkId !== "function") return;
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.enumerateDevices) return;
+  void navigator.mediaDevices
+    .enumerateDevices()
+    .then((devices) => {
+      const outputs = devices.filter((d) => d.kind === "audiooutput" && d.deviceId);
+      const headphone = outputs.find((d) =>
+        /headphone|headset|earphone|airpods|buds|bluetooth/i.test(d.label),
+      );
+      const targetId = headphone?.deviceId ?? "default";
+      return sinkable.setSinkId!(targetId);
+    })
+    .catch(() => undefined);
+}
+
 function context() {
   if (typeof window === "undefined" || !("AudioContext" in window)) return null;
-  ctx ??= new AudioContext();
+  if (!ctx) {
+    ctx = new AudioContext();
+    syncHeadphoneSink(ctx);
+    if (typeof navigator !== "undefined" && navigator.mediaDevices?.addEventListener) {
+      navigator.mediaDevices.addEventListener("devicechange", () => {
+        if (ctx) syncHeadphoneSink(ctx);
+      });
+    }
+  }
   return ctx;
 }
 export const ambient = {
