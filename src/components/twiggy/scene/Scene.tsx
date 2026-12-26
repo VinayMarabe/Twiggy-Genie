@@ -153,7 +153,7 @@ function SceneHeader({ onTranscript, onNotes, onReplayTour }: { onTranscript: ()
         <button type="button" className="scene-icon" aria-label="Kitchen notes" data-tour="kitchen-notes" onClick={onNotes}>
           <ChefHat size={19} />
         </button>
-        <button type="button" className="scene-icon" aria-label="Transcript" onClick={onTranscript}>
+        <button type="button" className="scene-icon scene-transcript-btn" aria-label="Transcript" onClick={onTranscript}>
           <MessageSquareText size={19} />
         </button>
         <DropdownMenu>
@@ -563,7 +563,7 @@ export function Scene() {
               onClick={togglePause}
             >
               {paused ? <Play size={15} /> : <Pause size={15} />}
-              <span className="max-[480px]:sr-only">
+              <span>
                 {paused ? `Resume ${WAITER_NAME}` : `Pause ${WAITER_NAME}`}
               </span>
             </button>

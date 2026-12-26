@@ -21,7 +21,11 @@ export function MenuBoard() {
           transition={{ duration: 0.35, ease: "easeOut" }}
         >
           <h2>
-            {WAITER_NAME}’s picks <span>{board.length} on the board</span>
+            {WAITER_NAME}’s picks{" "}
+            <span>
+              {board.length} on the board
+              {board.length > 1 && <em className="menu-board-swipe"> · Swipe →</em>}
+            </span>
           </h2>
           <ContextualHint id="favourites" />
           <div className="menu-board-tray">

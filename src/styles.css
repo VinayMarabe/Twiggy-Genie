@@ -4029,10 +4029,11 @@ textarea {
     justify-content: flex-end;
   }
   .scene-top .logo > span:last-child {
-    display: none;
+    font-size: 14px;
+    white-space: nowrap;
   }
   .has-props .waiter-stage {
-    height: 27dvh;
+    height: clamp(128px, 21dvh, 170px);
   }
   .scene-dock {
     padding: 8px 10px;
@@ -4116,14 +4117,27 @@ textarea {
   white-space: nowrap;
 }
 @media (max-width: 1023px) {
+  .scene-main {
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .notepad-pill {
+    position: static;
+    align-self: flex-end;
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 13px;
+    margin: 0;
+  }
   .scene-props {
-    padding-bottom: 56px;
+    padding-bottom: 12px;
   }
   .menu-board .dish-photo {
-    height: 92px;
+    height: 76px;
   }
   .menu-board .dish-card {
-    flex-basis: 190px;
+    flex: 0 0 clamp(210px, 66vw, 245px);
+    min-width: 0;
   }
   .scene-dock {
     grid-template-columns: auto auto auto;
@@ -4139,6 +4153,223 @@ textarea {
   }
   .caption-waiter {
     font-size: 15px;
+  }
+}
+
+/* Dedicated Mobile Scene Refinement (<= 767px) */
+.menu-board-swipe {
+  display: none;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--primary);
+}
+@media (max-width: 767px) {
+  .scene {
+    overflow-x: hidden;
+  }
+  .scene-top {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .scene-top .logo {
+    gap: 6px;
+    min-width: 0;
+  }
+  .scene-top .logo > span:last-child {
+    display: inline;
+    font-size: 14px;
+    line-height: 1.1;
+  }
+  .scene-top nav {
+    gap: 4px;
+  }
+  .scene-icon {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+  }
+  /* Compact notification trigger on narrow screens; full details open in Popover */
+  .kitchen-window {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 999px;
+    justify-content: center;
+    gap: 0;
+  }
+  .kitchen-window .kitchen-text {
+    display: none;
+  }
+
+  /* Raju compact mobile stage */
+  .waiter-stage {
+    height: clamp(148px, 24dvh, 195px);
+    padding-block: 2px;
+  }
+  .has-props .waiter-stage {
+    height: clamp(96px, 15dvh, 130px);
+  }
+  .waiter-figure {
+    height: 100%;
+    max-width: 100%;
+  }
+
+  /* Food recommendation cards: clean horizontal carousel with snap & scroll hint */
+  .scene-props {
+    padding: 4px 10px 8px;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .menu-board {
+    width: 100%;
+    max-width: 100%;
+    padding: 8px 10px;
+    border-radius: 16px;
+  }
+  .menu-board h2 {
+    font-size: 13.5px;
+    margin-bottom: 4px;
+  }
+  .menu-board-swipe {
+    display: inline;
+  }
+  .menu-board-tray {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .menu-board .dish-card {
+    flex: 0 0 clamp(205px, 66vw, 242px);
+    scroll-snap-align: start;
+    min-width: 0;
+    padding: 8px;
+    gap: 4px;
+  }
+  .menu-board .dish-card .dish-actions button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  /* Footer: in-flow cart pill, readable captions, and two-row dock */
+  .scene-foot {
+    padding: 6px 10px max(10px, env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+  .notepad-pill {
+    position: static;
+    align-self: flex-end;
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 13px;
+    margin: 0;
+  }
+  .caption-bar {
+    max-width: 100%;
+  }
+  .captions {
+    min-height: 46px;
+    max-height: 18dvh;
+    overflow-y: auto;
+    padding: 8px 12px;
+  }
+  .caption-waiter {
+    font-size: 14px;
+    line-height: 1.38;
+  }
+
+  /* Two-row mobile voice/text dock: Row 1 = ModeToggle + Mic (or Speaks), Row 2 = Do it for me + Pause */
+  .scene-dock {
+    width: 100%;
+    max-width: 100%;
+    padding: 10px;
+    border-radius: 18px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    gap: 10px 8px;
+    align-items: center;
+  }
+  .scene-dock .mode-toggle {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
+  .scene-dock .mode-toggle button {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  .scene-dock .mic-dock {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .scene-dock .mic-round {
+    width: 56px;
+    height: 56px;
+  }
+  .scene-dock .dock-side {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+    align-items: stretch;
+  }
+  .scene-dock .dock-side button {
+    min-height: 44px;
+    width: 100%;
+    justify-content: center;
+    white-space: nowrap;
+  }
+  .scene-dock .dock-side .max-\[480px\]\:sr-only {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: nowrap;
+  }
+
+  /* Type mode on mobile: Row 1 = ModeToggle + SpeaksToggle, Row 2 = Type input, Row 3 = Dock side */
+  .mode-type .scene-dock {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto;
+  }
+  .mode-type .scene-dock .speaks-toggle {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 44px;
+    justify-self: end;
+  }
+  .mode-type .scene-dock .type-dock {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    min-width: 0;
+  }
+  .mode-type .scene-dock .type-dock input {
+    min-height: 44px;
+    min-width: 0;
+    flex: 1;
+  }
+  .mode-type .scene-dock .type-dock button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .mode-type .scene-dock .dock-side {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+}
+@media (max-width: 400px) {
+  .scene-transcript-btn {
+    display: none;
   }
 }
 @media (min-width: 1024px) {
