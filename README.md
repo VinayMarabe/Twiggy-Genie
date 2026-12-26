@@ -4,12 +4,10 @@ Twiggy Genie is a food-ordering demo with a React frontend, a Hono commerce API,
 
 ## URLs
 
-- Frontend: **TODO: add the deployed frontend URL**
-- API: **TODO: add the deployed API URL**
-- MCP: **TODO: add the deployed MCP URL** (local: `http://localhost:8787/mcp`)
-- Health check: local `http://localhost:8787/health`
-
-Deployment configuration is present, but live URLs and deployment status have not been verified.
+- Frontend (Vercel): `https://twiggy-genie-flame-two.vercel.app` (alias: `https://twiggy-genie-vinay-marabe.vercel.app`)
+- API (Render Docker): `https://twiggy-genie-t7mn.onrender.com`
+- MCP (Streamable HTTP): `https://twiggy-genie-t7mn.onrender.com/mcp` (local: `http://localhost:8789/mcp`)
+- Health check: `https://twiggy-genie-t7mn.onrender.com/health` (local: `http://localhost:8789/health`)
 
 ## Local setup
 
@@ -79,15 +77,20 @@ curl.exe -X POST "http://localhost:8787/api/eval/token" `
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| Separate registration/login, profile preferences, and session logout | Done | Implemented; database acceptance tests require Supabase and the manual schema patch. |
-| Diet/allergen/availability checks, preview, confirmation ID, and explicit later yes | Done | Enforced in server services; no order should be placed by a preview, regular, reorder, or Do it for me request alone. |
-| Regulars, guarded reorder, order history, and agent memory | Done | User-scoped REST and Genie flows; guarded paths recheck current profile data. |
-| Do it for me | Done | Requires complete preferences, builds a cart and preview, and still requires a later explicit yes. |
-| First-login tour and replay | Done | 11-step adaptive tour is available any time from the account menu; includes isolated sample previews, save/resume, restart, and a review checklist. Demo items never enter cart/order state. |
-| Eight-tool MCP endpoint | Done | Local setup documented; no deployed endpoint or external-client session has been verified. |
-| Render/Docker deployment setup | Partial | Configuration is checked in; deployment, live URLs, and production configuration are unverified. |
-| Published live URLs / verified production run | Not done | No live endpoint or production run is claimed. |
-| Eval and integration coverage | Partial | Scripts and tests are present; run them against the intended service/database before relying on results. |
+| M1: Auth, profile (address, diet, allergens, budget), user-scoped carts/orders | Done | Separate `/api/auth/register` and `/api/auth/login`, SHA-256 hashed sessions, and strict user-scoped SQL queries. |
+| M2: Commerce API (filters, ETA, menus, cart, lifecycle simulator, closed-restaurant block) | Done | Search with cuisine/veg/price/rating/ETA (`prep + travel`), plus `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` simulator. |
+| M3: Eight-tool MCP server (`/mcp` with typed schemas & per-user auth) | Done | Exposes `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`; requires valid unexpired `confirmationId`. |
+| M4: Genie agent (natural-language, multi-turn, clarifying question, preview + explicit yes) | Done | Streams typed `AgentEvent` SSE (`say`, `emotion`, `listen`, `tool_call_*`, `dish_cards`, `cart_preview`, `order_update`). |
+| M5: Code-level guardrails (diet, allergens, >₹2,000 re-ack, prompt-injection sanitization) | Done | Enforced in backend services and revalidated at add/reorder/regulars/placement time; restaurant descriptions sanitized. |
+| M6: Evals script (`server/scripts/eval.mjs`) | Done | Evaluates 25+ intents + safety/injection/budget/regulars edge cases; writes `server/eval/RESULTS.md` and `results.json`. |
+| G1: Streaming replies with readable tool-call trace | Done | Live SSE tool-call trace rendered in `KitchenNotesDrawer`. |
+| G2: Preference memory from past orders ("your usual") | Done | User-scoped `regulars` + guarded `/api/orders/:id/reorder` and `/api/regulars/order`. |
+| G3: Live order tracking pushed into chat (SSE) | Done | `GET /api/orders/:id/events` SSE stream + delivered-order notification acknowledgement in `KitchenWindow`. |
+| Bonus: Voice ordering (speech in/out) & Hinglish | Done | `VoiceInput`/`VoiceOutput` abstractions with `en-IN` and `hi-IN` support and live captions. |
+| Bonus: Group orders via shared link (`/group/:id`) | Done | Cross-device Supabase-backed `/api/groups*` endpoints (with URL `?seed=` fallback in standalone demo mode) and safe host cart merge. |
+| Bonus: Time-of-day & weather suggestions | Done | `src/lib/context-suggestions.ts` adapts starter prompts to local/configured time slot and live Open-Meteo city weather. |
+| UI/UX & Adaptive 11-step Tour | Done | Public landing page, split-screen auth, animated 2D SVG/Motion/GSAP `RajuCharacter`, contextual hints, and Driver.js adaptive tour. |
+| Vercel + Render + Supabase Production Deployment | Done | Frontend live on Vercel, Docker Hono+MCP API live on Render, PostgreSQL hosted on Supabase. |
 
 ## Tests and evaluation
 
@@ -127,12 +130,12 @@ npm run eval -- 25
 The evaluator runs at least 25 intents from `intents.json` plus the requested allergy, budget, high-value, closed-restaurant, prompt-injection, confirmation, and seeded-regular cases. It retries provider/infrastructure errors up to three times (four attempts total), reports those separately from behavioral failures, and writes `server/eval/results.json` and `server/eval/RESULTS.md`. Provider cost may be unavailable.
 Before running cases, it checks `BASE_URL/health` and exits with a setup error if the API or database is unavailable, rather than recording a full run of blocked cases.
 
-**Verified local checks:**
-- `npm run typecheck`: 0 errors (server + web).
+**Verified checks:**
+- `npm run typecheck`: `0` errors (server + web).
 - `npm run build` and `VERCEL=1 npm run build`: production client + SSR/Vercel `.vercel/output` bundles build cleanly.
-- `npm --prefix server test`: 14 domain tests passed (`database.integration.test.ts` skipped when `RUN_INTEGRATION_TESTS` is not enabled).
-- `npx playwright test`: 6/6 E2E tests passed across desktop (`1280x720`) and mobile (`390x844`).
-- `node scripts/check-secrets.mjs`: 0 leaked secrets found.
+- `npm --prefix server run test:integration`: `26/26` passed (`14` domain unit tests + `12` live Supabase database integration tests).
+- `npx playwright test`: `8/8` E2E tests passed across desktop (`1280x720`) and mobile (`390x844`), covering landing, auth, 11-step adaptive tour, Raju proportions, notification dismissal persistence, time/weather suggestions, and shared-link group ordering.
+- `node scripts/check-secrets.mjs`: `0` leaked secrets found.
 
 ## AI usage log
 

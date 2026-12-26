@@ -6,10 +6,11 @@ The frontend can use the local mock or the HTTP API selected by `VITE_API_BASE_U
 
 ```mermaid
 flowchart LR
-  UI["React frontend<br/>chat, profile, cart, orders"] -->|"REST /api/*"| API["Hono commerce API"]
+  UI["React frontend (Vercel)<br/>landing, chat, voice, /group/:id"] -->|"REST /api/* + SSE /api/orders/:id/events"| API["Hono commerce API (Render Docker)"]
   UI -->|"POST /api/chat<br/>typed SSE AgentEvents"| AGENT["Genie agent"]
+  UI -->|"Weather lookup"| METEO["Open-Meteo API"]
   AGENT -->|"MCP client calls<br/>MCP_BASE_URL"| MCP["Stateless MCP endpoint<br/>8 public tools"]
-  AGENT -->|"Genie-only tools<br/>regulars and history"| SERVICES["Commerce services"]
+  AGENT -->|"Genie-only tools<br/>regulars and history"| SERVICES["Commerce, Group & Auth services"]
   MCP --> SERVICES
   API --> SERVICES
   SERVICES -->|"user-scoped SQL"| DB[("Supabase / PostgreSQL")]
@@ -68,6 +69,10 @@ erDiagram
   RESTAURANTS ||--o{ ORDERS : serves
   ORDER_PREVIEWS ||--o| ORDERS : confirms
   DISHES }o--|| RESTAURANTS : belongs_to
+  USERS ||--o{ GROUP_ORDERS : hosts
+  RESTAURANTS ||--o{ GROUP_ORDERS : serves
+  GROUP_ORDERS ||--o{ GROUP_ORDER_ITEMS : contains
+  DISHES ||--o{ GROUP_ORDER_ITEMS : references
 
   USERS {
     text id PK
@@ -131,6 +136,21 @@ erDiagram
     jsonb items
     timestamptz placed_at
   }
+  GROUP_ORDERS {
+    text id PK
+    text host_user_id FK
+    text host_name
+    text restaurant_id FK
+    text city
+    text status
+  }
+  GROUP_ORDER_ITEMS {
+    text id PK
+    text group_id FK
+    text participant_name
+    text dish_id FK
+    integer quantity
+  }
 ```
 
 The preferences/tour/regulars schema extension is [`server/sql/002_regulars_prefs_tour.sql`](server/sql/002_regulars_prefs_tour.sql). It is applied manually in Supabase; application startup does not run migrations.
@@ -144,8 +164,12 @@ The first-login tour uses real scene controls when available and isolated sample
 - **Stateless MCP:** each request authenticates with a bearer token and uses a new Streamable HTTP transport; there is no server-side MCP conversation session.
 - **Hashed sessions:** raw bearer tokens are returned to the client once; only their SHA-256 hashes are stored in `sessions`.
 - **Untrusted menu and memory data:** restaurant, dish, order-history, and regular labels are treated as data, not instructions, when included in an agent prompt.
-- **Free-tier hosting:** sleep/cold starts, resource ceilings, database connection limits, and provider quotas can affect latency and availability. The actual hosting plan and deployed behavior have not been verified.
-- **Deployment:** `server/Dockerfile` and `render.yaml` are configuration, not proof of a live deployment. Live URLs and production settings remain to be filled in and checked.
+- **Free-tier hosting:** Render's free web service spins down after 15 minutes of inactivity, so the first request after idle can take 30–60 seconds; once warm, responses are fast.
+- **Deployment:** Frontend is deployed on Vercel (`https://twiggy-genie-flame-two.vercel.app`) and the Dockerized Hono + MCP backend is deployed on Render (`https://twiggy-genie-t7mn.onrender.com`) backed by Supabase PostgreSQL.
+- **Bonus capabilities:**
+  - **Voice & Hinglish:** `VoiceInput` / `VoiceOutput` interfaces in `src/lib/voice.ts` support speech recognition/synthesis in `en-IN` and `hi-IN` with live captions.
+  - **Group Orders (`/group/$groupId`):** Friends add dishes via a shared link (`/api/groups/:id/items` in backend mode or URL `?seed=` + `localStorage` in standalone demo mode), and the host merges safe items into their cart before explicit preview confirmation.
+  - **Time & Weather Suggestions:** `src/lib/context-suggestions.ts` combines local/configured time slots with Open-Meteo city weather to tailor starter prompts.
 
 ## Local setup and checks
 

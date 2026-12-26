@@ -1,54 +1,78 @@
 import {
   ChefHat,
+  CloudSun,
   Flame,
   Heart,
   IndianRupee,
+  Languages,
   MessageCircle,
   Mic,
   ReceiptText,
   ShieldCheck,
+  Sparkles,
+  Users,
 } from "lucide-react";
 
 const FEATURES = [
   {
     icon: Mic,
-    title: "Voice-powered food discovery",
+    title: "Voice-powered ordering",
     desc: "Talk hands-free with Raju using live speech recognition and natural spoken replies.",
   },
   {
+    icon: Languages,
+    title: "English & Hinglish support",
+    desc: "Order naturally in English or Hinglish with bilingual voice output and live captions.",
+  },
+  {
     icon: MessageCircle,
-    title: "Natural language ordering",
-    desc: "Ask for “something light under ₹250” or “less spicy biryani” without digging through menus.",
+    title: "Natural language multi-turn chat",
+    desc: "Ask for “something light under ₹250”, then refine with “make it two” or “less spicy”.",
   },
   {
     icon: ShieldCheck,
-    title: "Dietary & allergen safety",
-    desc: "Vegetarian, Jain-friendly, and allergen guardrails are checked on every recommendation and reorder.",
+    title: "Dietary & allergen guardrails",
+    desc: "Veg, Jain, and allergen checks are enforced in backend services on every add and reorder.",
   },
   {
     icon: IndianRupee,
-    title: "Budget-based discovery",
-    desc: "Set your usual meal budget and get clear alerts before any order goes over.",
+    title: "Budget & ₹2,000 safeguards",
+    desc: "Set your meal budget and get explicit confirmation prompts before high-value or over-budget orders.",
   },
   {
     icon: Flame,
-    title: "Spice preference matching",
-    desc: "Filter dishes to match your mild, medium, or spicy comfort level.",
+    title: "Spice & cuisine matching",
+    desc: "Filter open restaurants by spice comfort, rating, cuisine, price, and distance-aware ETA.",
   },
   {
-    icon: ChefHat,
-    title: "Transparent dish cards",
-    desc: "See price, restaurant hours, prep ETA, spice rating, and safety status at a glance.",
+    icon: Users,
+    title: "Group orders via shared link",
+    desc: "Share a live /group link so friends add dishes under their name, then merge safely into one order.",
+  },
+  {
+    icon: CloudSun,
+    title: "Time-of-day & weather picks",
+    desc: "Get smart starter prompts tailored to morning, lunch, snacks, dinner, late-night, and local weather.",
   },
   {
     icon: Heart,
-    title: "Saved favourites & regulars",
-    desc: "Heart dishes you love and reorder your regulars in one tap with fresh safety checks.",
+    title: "Saved regulars & preference memory",
+    desc: "Save your go-to dishes and reorder in one tap with fresh dietary and restaurant-hours checks.",
+  },
+  {
+    icon: Sparkles,
+    title: "Do it for me mode",
+    desc: "Let Raju assemble a safe meal within your budget and still wait for your explicit yes.",
+  },
+  {
+    icon: ChefHat,
+    title: "Transparent tool-call trace",
+    desc: "Inspect every live search, cart, and preview step in Kitchen Notes alongside dish safety badges.",
   },
   {
     icon: ReceiptText,
-    title: "Order preview & live tracking",
-    desc: "Review a clear bill before confirming, then follow kitchen-to-doorstep progress.",
+    title: "Order preview & live SSE tracking",
+    desc: "Review a timed bill preview before confirming, then watch real-time kitchen-to-doorstep updates.",
   },
 ];
 
