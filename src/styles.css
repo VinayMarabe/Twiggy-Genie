@@ -3411,6 +3411,32 @@ textarea {
   display: grid;
   gap: 10px;
 }
+.adaptive-tour-intro {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.adaptive-tour-intro > div:last-child {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.tour-raju-badge {
+  width: 72px;
+  height: 78px;
+  flex: none;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: radial-gradient(circle at 50% 35%, var(--secondary) 0%, var(--background) 100%);
+  overflow: hidden;
+  display: grid;
+  place-items: end center;
+}
+.raju-size-sm {
+  width: 68px;
+  height: 74px;
+}
 .adaptive-tour-body h2 {
   font-family: "Fraunces", serif;
   font-size: 21px;
@@ -3947,14 +3973,21 @@ textarea {
     max-width: 100%;
     overflow: hidden;
   }
+  .mode-type .scene-dock {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
   .mode-type .type-dock {
     width: 100%;
     min-width: 0;
+    flex-wrap: nowrap;
   }
   .mode-type .type-dock input {
     min-width: 0;
+    flex: 1;
   }
-  .dock-side {
+  .mode-type .dock-side {
+    justify-self: end;
     flex-wrap: wrap;
     justify-content: flex-end;
   }

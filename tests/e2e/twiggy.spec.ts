@@ -41,7 +41,8 @@ test.describe("Twiggy Genie Adaptive Tour & UI", () => {
     // Step 1: Meet Raju
     await expect(page.locator("#adaptive-tour-title")).toContainText("Meet Raju");
     await expect(page.locator(".adaptive-tour-meta")).toContainText("Step 1 of 11");
-    await expect(page.locator("svg.raju")).toHaveAttribute("data-raju-state", /.+/);
+    await expect(page.locator(".waiter-stage .raju-puppet")).toHaveAttribute("data-raju-state", /.+/);
+    await expect(page.locator(".adaptive-tour-card .raju-puppet")).toBeVisible();
 
     // Step 2: Voice and text ordering
     await page.click('.adaptive-tour-card button:has-text("Next")');

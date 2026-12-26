@@ -51,7 +51,7 @@ import { MicWave } from "./MicWave";
 import { ModeToggle, setMode } from "./ModeToggle";
 import { NotepadCart, NotepadPill } from "./NotepadCart";
 import { TranscriptDrawer } from "./TranscriptDrawer";
-import { WaiterCharacter } from "./WaiterCharacter";
+import { RajuCharacter } from "../../Raju/RajuCharacter";
 
 function togglePause() {
   const paused = !useVoice.getState().paused;
@@ -205,10 +205,18 @@ function SceneHeader({ onTranscript, onNotes, onReplayTour }: { onTranscript: ()
 /** Things floating around the waiter: his thought bubble, the red shield, sparkles. */
 function WaiterStage() {
   const view = useWaiterState();
-  const { state, longWait } = view;
+  const { state, rajuState, longWait } = view;
   const flash = useApp((s) => s.blockedFlash);
   const dismiss = useApp((s) => s.dismissBlocked);
+  const boardCount = useApp((s) => s.board.length);
   const micLive = useVoice((s) => s.micLive);
+  const paused = useVoice((s) => s.paused);
+  const puppetState =
+    rajuState === "apologetic"
+      ? "error"
+      : rajuState === "idle" && boardCount > 0
+        ? "recommending"
+        : rajuState;
   useEffect(() => {
     if (!flash) return;
     const timer = setTimeout(dismiss, 5000);
@@ -217,7 +225,7 @@ function WaiterStage() {
   return (
     <section className={`waiter-stage state-${state}`} aria-label={`${WAITER_NAME} at your table`} data-tour="welcome">
       <div className="waiter-figure">
-        <WaiterCharacter view={view} />
+        <RajuCharacter state={puppetState} size="lg" paused={paused} />
         <AnimatePresence>
           {state === "thinking" && (
             <motion.div

@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-40 0 480 520" width="480" height="520">
+  <defs>
+    <linearGradient id="raju-skin-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D4956D"/>
+      <stop offset="100%" stop-color="#C07E56"/>
+    </linearGradient>
+    <linearGradient id="raju-shirt-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FCF7EE"/>
+      <stop offset="100%" stop-color="#F1E6D4"/>
+    </linearGradient>
+    <linearGradient id="raju-apron-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F06724"/>
+      <stop offset="100%" stop-color="#D84E0E"/>
+    </linearGradient>
+    <linearGradient id="raju-hair-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2D221D"/>
+      <stop offset="100%" stop-color="#19120F"/>
+    </linearGradient>
+  </defs>
+  <g id="raju-torso">
+    <g id="raju-shirt">
+      <path d="M96 520 C98 440 100 380 108 346 C116 312 138 298 168 294 L232 294 C262 298 284 312 292 346 C300 380 302 440 304 520 Z" fill="url(#raju-shirt-grad)" stroke="#D9CBB8" stroke-width="2"/>
+      <path d="M174 294 L174 277 C174 269 226 269 226 277 L226 294 Q200 306 174 294 Z" fill="#FCF7EE" stroke="#D9CBB8" stroke-width="2"/>
+      <circle cx="200" cy="312" r="3" fill="#D9CBB8"/>
+      <circle cx="200" cy="332" r="3" fill="#D9CBB8"/>
+    </g>
+    <g id="raju-apron">
+      <path d="M148 334 C156 318 166 304 176 295 M252 334 C244 318 234 304 224 295" stroke="#E85D1A" stroke-width="9" stroke-linecap="round" fill="none"/>
+      <path d="M146 332 L254 332 L256 402 L275 426 L276 520 L124 520 L125 426 L144 402 Z" fill="url(#raju-apron-grad)"/>
+      <path d="M132 426 Q200 434 268 426" stroke="#BA410A" stroke-width="6" stroke-linecap="round" fill="none"/>
+      <g id="raju-lamp-pin" transform="translate(216 348) scale(0.24)" fill="#F4B942">
+        <path d="M44 71c4 27 26 36 53 27 11-4 18-12 22-21l27-17-31 1c-12-12-55-11-71 10Z"/>
+        <path d="M74 96v14m-13 4h39" stroke="#F4B942" stroke-width="8" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+  <g id="raju-neck">
+    <path d="M182 240 L218 240 L218 292 Q200 302 182 292 Z" fill="#AF6F4A"/>
+  </g>
+  <g id="raju-head" transform="translate(200 274)">
+    <path id="raju-ears" d="M-70 -100 C-86 -100 -88 -74 -70 -72 M70 -100 C86 -100 88 -74 70 -72" fill="#C6865F" stroke="#A86A45" stroke-width="2"/>
+    <path id="raju-face" d="M-70 -116 C-72 -156 -42 -178 0 -178 C42 -178 72 -156 70 -116 L68 -72 C65 -36 34 -12 0 -12 C-34 -12 -65 -36 -68 -72 Z" fill="url(#raju-skin-grad)"/>
+    <path id="raju-hair" d="M-72 -106 C-82 -192 -24 -212 18 -198 C56 -186 86 -150 72 -106 C64 -138 38 -152 0 -150 C-34 -148 -60 -136 -72 -106 Z" fill="url(#raju-hair-grad)"/>
+    <g id="raju-eyebrows">
+      <path id="raju-brow-l" d="M-44 -120 Q-28 -129 -12 -120" fill="none" stroke="#1E1612" stroke-width="6.5" stroke-linecap="round"/>
+      <path id="raju-brow-r" d="M12 -120 Q28 -129 44 -120" fill="none" stroke="#1E1612" stroke-width="6.5" stroke-linecap="round"/>
+    </g>
+    <g id="raju-eyes">
+      <g id="raju-eye-l" transform="translate(-28 -96)"><ellipse rx="13.5" ry="15" fill="#FFFFFF"/><g id="raju-pupil-l"><circle r="7.5" fill="#211814"/><circle cx="2.5" cy="-2.5" r="2.4" fill="#FFFFFF"/></g></g>
+      <g id="raju-eye-r" transform="translate(28 -96)"><ellipse rx="13.5" ry="15" fill="#FFFFFF"/><g id="raju-pupil-r"><circle r="7.5" fill="#211814"/><circle cx="2.5" cy="-2.5" r="2.4" fill="#FFFFFF"/></g></g>
+    </g>
+    <path id="raju-nose" d="M-2 -86 C-4 -76 -11 -66 -2 -61 C4 -58 10 -61 9 -67" fill="none" stroke="#9F613E" stroke-width="3.8" stroke-linecap="round"/>
+    <g id="raju-mouth" transform="translate(0 -34)"><path d="M-21 -2 Q0 14 21 -2 Q0 6 -21 -2 Z" fill="#FFFFFF" stroke="#7B3F2A" stroke-width="3.2" stroke-linejoin="round"/></g>
+  </g>
+  <g id="raju-arm-r" transform="translate(274 322)">
+    <path d="M-18 -6 C-18 -18 18 -18 18 -6 L16 68 C16 80 -16 80 -16 68 Z" fill="url(#raju-shirt-grad)" stroke="#D9CBB8" stroke-width="2"/>
+    <g id="raju-forearm-r" transform="translate(0 66)">
+      <path d="M-15 -6 C-15 -16 15 -16 15 -6 L13 62 C13 72 -13 72 -13 62 Z" fill="url(#raju-shirt-grad)" stroke="#D9CBB8" stroke-width="2"/>
+      <g id="raju-hand-r" transform="translate(0 66)"><path d="M-12 0 C-16 12 -14 28 -4 34 C6 38 15 28 14 14 C13 4 8 0 0 0 Z" fill="url(#raju-skin-grad)"/></g>
+    </g>
+  </g>
+  <g id="raju-arm-l" transform="translate(126 322)">
+    <path d="M-18 -6 C-18 -18 18 -18 18 -6 L16 68 C16 80 -16 80 -16 68 Z" fill="url(#raju-shirt-grad)" stroke="#D9CBB8" stroke-width="2"/>
+    <g id="raju-forearm-l" transform="translate(0 66)">
+      <path d="M-15 -6 C-15 -16 15 -16 15 -6 L13 62 C13 72 -13 72 -13 62 Z" fill="url(#raju-shirt-grad)" stroke="#D9CBB8" stroke-width="2"/>
+      <g id="raju-hand-l" transform="translate(0 66)"><path d="M-14 14 C-15 28 -6 38 4 34 C14 28 16 12 12 0 C4 0 -13 4 -14 14 Z" fill="url(#raju-skin-grad)"/></g>
+    </g>
+  </g>
+</svg>

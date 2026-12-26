@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { TOUR_STEPS, resolveTourTarget, type TourStepMode } from "./tourSteps";
+import { RajuCharacter } from "../../Raju/RajuCharacter";
 import { TourChecklist, TourPreview } from "./TourPreview";
 
 type TourProgress = { step: number; visited: number[] };
@@ -356,12 +357,34 @@ export function FirstLoginTour({
         </div>
 
         <div className="adaptive-tour-body">
-          <h2 id="adaptive-tour-title" ref={titleRef} tabIndex={-1}>
-            {current.title}
-          </h2>
-          <p id="adaptive-tour-desc" className="adaptive-tour-desc">
-            {current.description}
-          </p>
+          <div className="adaptive-tour-intro">
+            <div className="tour-raju-badge">
+              <RajuCharacter
+                state={
+                  step === TOUR_STEPS.length - 1
+                    ? "farewell"
+                    : current.rajuEmotion === "celebrating"
+                      ? "success"
+                      : current.rajuEmotion === "confirming"
+                        ? "excited"
+                        : current.rajuEmotion === "concerned" || current.rajuEmotion === "apologetic"
+                          ? "error"
+                          : current.rajuEmotion === "clarifying"
+                            ? "thinking"
+                            : current.rajuEmotion
+                }
+                size="sm"
+              />
+            </div>
+            <div>
+              <h2 id="adaptive-tour-title" ref={titleRef} tabIndex={-1}>
+                {current.title}
+              </h2>
+              <p id="adaptive-tour-desc" className="adaptive-tour-desc">
+                {current.description}
+              </p>
+            </div>
+          </div>
 
           {showFallbackNote && (
             <p className="tour-fallback-note">

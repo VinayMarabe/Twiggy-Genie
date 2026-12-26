@@ -1,0 +1,45 @@
+.raju-puppet {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: transparent;
+  overflow: visible;
+}
+
+.raju-puppet-lg {
+  width: 100%;
+  height: 100%;
+}
+
+.raju-puppet-sm {
+  width: 72px;
+  height: 78px;
+}
+
+.raju-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.raju-state-listening .raju-svg {
+  filter: drop-shadow(0 6px 18px oklch(0.647 0.193 42 / 0.14));
+}
+
+.raju-state-success .raju-svg,
+.raju-state-excited .raju-svg {
+  filter: drop-shadow(0 8px 22px oklch(0.49 0.115 151 / 0.16));
+}
+
+.raju-state-error .raju-svg {
+  filter: drop-shadow(0 6px 18px oklch(0.574 0.203 27 / 0.16));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .raju-puppet,
+  .raju-svg {
+    transition: none !important;
+    animation: none !important;
+  }
+}
