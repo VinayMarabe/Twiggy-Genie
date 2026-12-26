@@ -748,7 +748,7 @@ export async function* readSSE<T>(url: string, body?: unknown, extraHeaders: Rec
     await reader.cancel();
   }
 }
-const apiBase = String(import.meta.env["VITE_API_BASE_URL"] ?? "").trim();
+const apiBase = String(import.meta.env["VITE_API_BASE_URL"] ?? "").trim().replace(/\/+$/, "");
 export const api: TwiggyApi = apiBase
   ? new HttpTwiggyApi(apiBase)
   : new MockTwiggyApi();
