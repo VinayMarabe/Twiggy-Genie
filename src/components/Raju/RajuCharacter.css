@@ -4,6 +4,9 @@
   justify-content: center;
   background: transparent;
   overflow: visible;
+  --raju-skin: #c98a63;
+  --raju-skin-shade: #b1724d;
+  --raju-hair: #231a16;
 }
 
 .raju-puppet-lg {

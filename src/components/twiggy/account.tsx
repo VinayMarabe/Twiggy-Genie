@@ -6,6 +6,8 @@ import { api, restaurants } from "@/lib/api";
 import { useApp } from "@/lib/store";
 import { usePrefs } from "@/lib/prefs";
 import { Logo, GenieLamp } from "./brand";
+import { AuthLayout } from "../auth/AuthLayout";
+import { PasswordInput } from "../auth/PasswordInput";
 import { ContextualHint } from "./ContextualHint";
 import { ProfileFields } from "./profile";
 import { TopBar } from "./chat";
@@ -16,30 +18,39 @@ export function AuthScreen({ signup = false }: { signup?: boolean }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const user = useApp((s) => s.user);
+  const sessionLoading = useApp((s) => s.sessionLoading);
   const login = useApp((s) => s.login);
+
   const auth = useMutation({
     mutationFn: () => (signup ? api.register(name, email, password) : api.login(email, password)),
-    onSuccess: (user) => {
-      login(user);
+    onSuccess: (signedInUser) => {
+      login(signedInUser);
       void navigate({ to: signup ? "/onboarding" : "/chat" });
     },
     onError: (e) => setError(e.message),
   });
+
+  useEffect(() => {
+    if (!sessionLoading && user && !auth.isPending && !auth.isSuccess) {
+      void navigate({ to: "/chat", replace: true });
+    }
+  }, [sessionLoading, user, auth.isPending, auth.isSuccess, navigate]);
+
   return (
-    <main className="auth-page">
-      <Link to="/chat" className="brand-link">
-        <Logo />
-      </Link>
-      <div className="auth-card">
-        <GenieLamp large />
+    <AuthLayout signup={signup}>
+      <div className="auth-card auth-card-split">
         <span className="eyebrow">GOOD FOOD. A LITTLE MAGIC.</span>
-        <h1>{signup ? "Your next craving starts here." : "Welcome back, food lover."}</h1>
+        <h2>{signup ? "Create Your Account" : "Welcome Back"}</h2>
         <p className="muted">
           {signup
-            ? "Let’s get to know your taste."
-            : "A delicious little adventure is waiting for you."}
+            ? "Join Twiggy Genie and make food discovery effortless."
+            : "Sign in to continue your food journey."}
         </p>
         <form
           onSubmit={(e) => {
@@ -49,59 +60,121 @@ export function AuthScreen({ signup = false }: { signup?: boolean }) {
               setError("Those passwords don’t match yet.");
               return;
             }
+            if (signup && !acceptedTerms) {
+              setError("Please confirm the terms and privacy notice to continue.");
+              return;
+            }
             auth.mutate();
           }}
         >
-          {signup && <>
-            <label htmlFor="name">Your name</label>
-            <input id="name" autoComplete="name" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
-          </>}
-          <label htmlFor="email">Email address</label>
-          <input
-            id="email"
-            type="email"
-            autoComplete="email"
-            required
-            placeholder="you@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <label htmlFor="password">Password</label>
-          <input
+          {signup && (
+            <div className="auth-field">
+              <label htmlFor="name">Full name</label>
+              <input
+                id="name"
+                autoComplete="name"
+                required
+                maxLength={120}
+                placeholder="Your full name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+          )}
+          <div className="auth-field">
+            <label htmlFor="email">Email address</label>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              required
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+          <PasswordInput
             id="password"
-            type="password"
+            label="Password"
             autoComplete={signup ? "new-password" : "current-password"}
-            required
             minLength={signup ? 8 : 1}
             placeholder={signup ? "At least 8 characters" : "Your password"}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={setPassword}
+            showStrength={signup}
           />
-          {signup && <>
-            <label htmlFor="confirm-password">Confirm password</label>
-            <input id="confirm-password" type="password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
-          </>}
+          {signup && (
+            <PasswordInput
+              id="confirm-password"
+              label="Confirm password"
+              autoComplete="new-password"
+              minLength={8}
+              placeholder="Re-enter your password"
+              value={confirmPassword}
+              onChange={setConfirmPassword}
+            />
+          )}
+          {!signup ? (
+            <div className="auth-form-row">
+              <label className="auth-checkbox">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                />
+                <span>Remember me</span>
+              </label>
+              <button
+                type="button"
+                className="text-button auth-forgot-btn"
+                onClick={() => setForgotOpen((o) => !o)}
+              >
+                Forgot password?
+              </button>
+            </div>
+          ) : (
+            <label className="auth-checkbox auth-terms-row">
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => setAcceptedTerms(e.target.checked)}
+              />
+              <span>
+                I agree to Twiggy Genie’s terms &amp; privacy notice for food preference
+                personalisation.
+              </span>
+            </label>
+          )}
+          {forgotOpen && !signup && (
+            <p className="auth-helper-note" role="note">
+              Self-service password reset is not configured on this server. Contact your
+              workspace admin or create a new account to continue.
+            </p>
+          )}
           {error && (
             <p className="form-error" role="alert">
               {error}
             </p>
           )}
-          <button className="primary full" disabled={auth.isPending}>
-            {signup ? "Create account" : "Log in"}
+          <button type="submit" className="primary full" disabled={auth.isPending}>
+            {auth.isPending
+              ? signup
+                ? "Creating account…"
+                : "Signing in…"
+              : signup
+                ? "Create Account"
+                : "Sign In"}
             <ArrowRight size={17} />
           </button>
         </form>
-        <p className="small muted">
-          {signup ? "Already part of the magic?" : "New around here?"}{" "}
-          <Link to={(signup ? "/login" : "/register") as any}>{signup ? "Log in" : "Create an account"}</Link>
+        <p className="small muted auth-switch-line">
+          {signup ? "Already have an account?" : "New to Twiggy Genie?"}{" "}
+          <Link to={(signup ? "/login" : "/register") as any}>
+            {signup ? "Sign In" : "Sign Up"}
+          </Link>
         </p>
-        <p className="micro muted">Your sign-in is protected by your Twiggy account.</p>
       </div>
-      <div className="auth-footer">
-        <ShieldCheck size={14} />
-        Safe picks. Honest prices. Always your choice.
-      </div>
-    </main>
+    </AuthLayout>
   );
 }
 export function OnboardingScreen() {

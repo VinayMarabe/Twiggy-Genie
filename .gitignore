@@ -22,6 +22,15 @@ server/eval/results.json
 server/eval/RESULTS.md
 server/eval/.cache/
 
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Vercel
+.vercel
+
 # Wrangler / Cloudflare
 .wrangler/
 .dev.vars

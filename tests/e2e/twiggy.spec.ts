@@ -1,15 +1,23 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function registerAndSitDown(page: Page) {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector('a[href="/register"]');
-  await page.click('a[href="/register"]');
-
+  await page.goto("/", { waitUntil: "load" });
+  await page.waitForSelector(".landing-hero");
+  await expect(page.locator(".landing-hero h1")).toContainText("Your cravings. Your AI food genie.");
+  await Promise.all([
+    page.waitForURL("**/register"),
+    page.click('.landing-hero a[href="/register"]'),
+  ]);
+  await expect(async () => {
+    await page.fill("#password", "");
+    await page.fill("#password", "Password123!");
+    await expect(page.locator(".password-strength")).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 10000 });
   await page.fill("#name", "Meera Nair");
   await page.fill("#email", `meera-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`);
-  await page.fill("#password", "password123");
-  await page.fill("#confirm-password", "password123");
-  await page.click("form button.primary");
+  await page.fill("#confirm-password", "Password123!");
+  await page.check('.auth-terms-row input[type="checkbox"]');
+  await page.click('form button[type="submit"]');
 
   await page.waitForURL("**/onboarding");
   await page.click('button:has-text("Continue")');
@@ -28,7 +36,62 @@ async function registerAndSitDown(page: Page) {
   await page.waitForSelector(".adaptive-tour-card");
 }
 
-test.describe("Twiggy Genie Adaptive Tour & UI", () => {
+test.describe("Twiggy Genie Landing, Auth, Adaptive Tour & UI", () => {
+  test("verifies landing page, split-screen auth, password toggle, and login flow", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+
+    await page.goto("/", { waitUntil: "load" });
+    await expect(page.locator(".landing-hero h1")).toContainText("Your cravings. Your AI food genie.");
+    await expect(page.locator("#how-it-works")).toBeVisible();
+    await expect(page.locator("#features")).toBeVisible();
+    await expect(page.locator("#meet-raju .raju-puppet")).toBeVisible();
+
+    // Interactive Raju state preview on landing page (retry click until SSR hydration attaches listeners)
+    await expect(async () => {
+      await page.click('#meet-raju button:has-text("Thinking")');
+      await expect(page.locator("#meet-raju .raju-puppet")).toHaveAttribute("data-raju-state", "thinking", { timeout: 500 });
+    }).toPass({ timeout: 8000 });
+
+    // Navigate to Login page & verify standardized labels, tab switch, password visibility, and sign in
+    await page.click('.landing-nav a[href="/login"]');
+    await page.waitForURL("**/login");
+    await expect(page.locator(".auth-card-split h2")).toContainText("Welcome Back");
+    await expect(page.locator(".auth-switch-line")).toContainText("New to Twiggy Genie?");
+    await expect(page.locator(".auth-switch-line a")).toContainText("Sign Up");
+
+    // Switch to Sign Up tab and verify checkbox alignment + labels
+    await page.click('.auth-mode-tabs a[href="/register"]');
+    await page.waitForURL("**/register");
+    await expect(page.locator(".auth-card-split h2")).toContainText("Create Your Account");
+    await expect(page.locator(".auth-switch-line")).toContainText("Already have an account?");
+    await expect(page.locator(".auth-switch-line a")).toContainText("Sign In");
+    const cbBox = await page.locator('.auth-terms-row input[type="checkbox"]').boundingBox();
+    expect(cbBox).not.toBeNull();
+    expect(Math.round(cbBox!.width)).toBe(18);
+    expect(Math.round(cbBox!.height)).toBe(18);
+
+    // Switch back to Sign In tab
+    await page.click('.auth-mode-tabs a[href="/login"]');
+    await page.waitForURL("**/login");
+
+    const passInput = page.locator("#password");
+    await passInput.fill("secretpass");
+    await expect(passInput).toHaveAttribute("type", "password");
+    await page.click('button[aria-label="Show password"]');
+    await expect(passInput).toHaveAttribute("type", "text");
+
+    await page.fill("#email", "aarav@example.com");
+    await page.click('form button[type="submit"]');
+    await page.waitForURL("**/chat");
+    await expect(page.locator("button.sit-down")).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
   test("walks through all 11 tour steps with isolated simulated previews and no errors", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
@@ -64,7 +127,6 @@ test.describe("Twiggy Genie Adaptive Tour & UI", () => {
     await expect(page.locator('[data-tour="tour-cart-preview"]')).toContainText("₹508");
     await page.click('button[aria-label="Increase sample Paneer Tikka"]');
     await expect(page.locator('[data-tour="tour-cart-preview"]')).toContainText("₹797");
-    // Real cart remains untouched
     await expect(page.locator(".notepad-label").first()).toContainText("0 items · ₹0");
 
     // Step 6: Save regulars (isolated heart toggle)
@@ -123,6 +185,125 @@ test.describe("Twiggy Genie Adaptive Tour & UI", () => {
     await sendBtn.click();
     await expect(page.locator('.menu-board [data-tour="regulars-heart"]').first()).toBeVisible({ timeout: 10000 });
     await expect(page.locator('[data-hint="favourites"]')).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
+  test("verifies Raju proportions on login/register across desktop viewports and notification dismissal persistence", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+
+    // 1. Check Raju visibility & identical dimensions on /login and /register at 1366x768 & 1920x1080
+    for (const vp of [{ width: 1920, height: 1080 }, { width: 1366, height: 768 }, { width: 1024, height: 768 }]) {
+      await page.setViewportSize(vp);
+      await page.goto("/login", { waitUntil: "load" });
+      const loginBox = await page.locator(".auth-aside-raju .raju-puppet").boundingBox();
+      expect(loginBox).not.toBeNull();
+      expect(loginBox!.y + loginBox!.height).toBeLessThanOrEqual(vp.height + 2);
+
+      await page.goto("/register", { waitUntil: "load" });
+      const regBox = await page.locator(".auth-aside-raju .raju-puppet").boundingBox();
+      expect(regBox).not.toBeNull();
+      expect(Math.abs(loginBox!.width - regBox!.width)).toBeLessThanOrEqual(2);
+      expect(Math.abs(loginBox!.height - regBox!.height)).toBeLessThanOrEqual(2);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(overflow).toBe(false);
+    }
+
+    // 2. Check tablet (768x1024) & mobile (390x844) have zero horizontal overflow
+    for (const vp of [{ width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(vp);
+      await page.goto("/login", { waitUntil: "load" });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(overflow).toBe(false);
+    }
+
+    // 3. Delivered-order notification dismissal & persistence after page refresh
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/login", { waitUntil: "load" });
+    await page.evaluate(() => {
+      const order = {
+        id: "ORD-TEST-DELIVERED",
+        status: "DELIVERED",
+        createdAt: Date.now() - 60000,
+        timestamps: { DELIVERED: Date.now() - 5000 },
+        preview: {
+          confirmationId: "conf-1",
+          restaurantId: "r0",
+          items: [{ dish: { id: "d0", restaurantId: "r0", name: "Paneer Tikka", price: 249, isVeg: true, spiceLevel: 3, allergens: ["dairy"], prepMinutes: 18, rating: 4.5, jainFriendly: false, description: "", image: "" }, quantity: 1 }],
+          subtotal: 249,
+          deliveryFee: 35,
+          taxes: 12,
+          total: 296,
+          etaMinutes: 25,
+          warnings: [],
+          expiresAt: Date.now() + 600000,
+        },
+      };
+      localStorage.setItem("twiggy.orders:demo-aarav@example.com", JSON.stringify([order]));
+    });
+    await expect(async () => {
+      await page.click('button[aria-label="Show password"]');
+      await expect(page.locator("#password")).toHaveAttribute("type", "text", { timeout: 500 });
+    }).toPass({ timeout: 10000 });
+    await page.fill("#email", "aarav@example.com");
+    await page.fill("#password", "password123");
+    await page.click('form button[type="submit"]');
+    await page.waitForURL("**/chat");
+    await page.click("button.sit-down");
+    await page.click('.adaptive-tour-card button:has-text("Skip tour")');
+
+    await expect(page.locator('[data-tour="order-tracker"]')).toBeVisible();
+    await expect(page.locator(".kitchen-badge")).toContainText("1");
+    await page.click('[data-tour="order-tracker"]');
+    await page.click("button.kitchen-ack-btn");
+    await expect(page.locator('[data-tour="order-tracker"]')).toHaveCount(0);
+
+    // Reload and confirm notification stays dismissed
+    await page.reload({ waitUntil: "load" });
+    await expect(page.locator('[data-tour="order-tracker"]')).toHaveCount(0);
+
+    expect(errors).toEqual([]);
+  });
+
+  test("shows time/weather suggestions and supports shared-link group ordering", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+
+    await page.goto("/login", { waitUntil: "load" });
+    await expect(async () => {
+      await page.click('button[aria-label="Show password"]');
+      await expect(page.locator("#password")).toHaveAttribute("type", "text", { timeout: 500 });
+    }).toPass({ timeout: 10000 });
+    await page.fill("#email", "aarav@example.com");
+    await page.fill("#password", "password123");
+    await page.click('form button[type="submit"]');
+    await page.waitForURL("**/chat");
+    await page.click("button.sit-down");
+    await page.click('.adaptive-tour-card button:has-text("Skip tour")');
+
+    // Time-of-day & weather suggestion pill should render above quick replies
+    await expect(page.locator(".context-pill")).toBeVisible();
+    await expect(page.locator(".quick-replies .chip")).toHaveCount(3);
+
+    // Start a group order from the Scene header
+    await page.click('button[aria-label="Start group order"]');
+    await page.waitForURL("**/group/grp-*");
+    await expect(page.locator(".group-hero-top h1")).toContainText("Group Table");
+
+    // Add a dish as a friend and simulate another friend's pick
+    await page.fill('.group-name-field input', "Ananya");
+    await page.locator(".group-dish-row button").first().click();
+    await page.click('button:has-text("Simulate friend pick")');
+    await expect(page.locator(".group-person-card")).toHaveCount(2);
+
+    // Merge into host's cart and return to /chat
+    await page.click('button:has-text("Merge & Review Order")');
+    await page.waitForURL("**/chat");
+    await expect(page.locator(".notepad-from:visible").first()).toBeVisible();
 
     expect(errors).toEqual([]);
   });

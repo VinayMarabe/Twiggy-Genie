@@ -1,8 +1,11 @@
-import { ChevronDown, NotebookPen } from "lucide-react";
+import { ChevronDown, NotebookPen, Users } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { WAITER_NAME } from "@/lib/config";
 import { useApp } from "@/lib/store";
 import { restaurants } from "@/lib/api";
+import { buildGroupShareUrl, createGroupOrderAsync } from "@/lib/group-order";
 import { ContextualHint } from "../ContextualHint";
 import { CartItems, Totals } from "../cart";
 
@@ -18,10 +21,38 @@ function useOrderSummary() {
   };
 }
 function NotepadPage() {
+  const navigate = useNavigate();
   const { cart, subtotal } = useOrderSummary();
+  const user = useApp((s) => s.user);
+  const profile = useApp((s) => s.profile);
   const busy = useApp((s) => s.busy);
   const send = useApp((s) => s.send);
   const setCartOpen = useApp((s) => s.setCartOpen);
+
+  const handleStartGroup = async () => {
+    const rest = restaurants.find((r) => r.id === cart.restaurantId);
+    const session = await createGroupOrderAsync({
+      hostName: user?.name || "Host",
+      city: profile.city || "Bengaluru",
+      restaurantId: cart.restaurantId,
+      restaurantName: rest?.name ?? null,
+      initialItems: cart.items.map((item) => ({
+        dish: item.dish,
+        quantity: item.quantity,
+        restaurantName: rest?.name,
+      })),
+    });
+    const url = buildGroupShareUrl(session);
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Group order link copied! Opening your group table.");
+    } catch {
+      toast.success("Group order started!");
+    }
+    setCartOpen(false);
+    await navigate({ to: "/group/$groupId", params: { groupId: session.id } });
+  };
+
   return (
     <div className="notepad-page">
       {cart.items.length ? (
@@ -49,6 +80,14 @@ function NotepadPage() {
           Nothing written down yet. Tell {WAITER_NAME} what you fancy and he’ll note it here.
         </p>
       )}
+      <button
+        type="button"
+        className="secondary full"
+        onClick={() => void handleStartGroup()}
+      >
+        <Users size={15} />
+        Start group order with friends
+      </button>
       <p className="notepad-promise">Nothing gets ordered without your say-so.</p>
     </div>
   );

@@ -109,7 +109,7 @@ export function RajuCharacter({
         reducedMotion
           ? { opacity: 1 }
           : {
-              scale: state === "listening" ? 1.02 : state === "excited" || state === "success" ? 1.03 : 1,
+              scale: state === "listening" ? 1.02 : 1,
             }
       }
       transition={{ type: "spring", stiffness: 260, damping: 22 }}
@@ -117,6 +117,7 @@ export function RajuCharacter({
       <svg
         ref={rootRef}
         viewBox="-40 0 480 520"
+        preserveAspectRatio="xMidYMax meet"
         className="raju-svg"
         role="img"
         aria-label={`${WAITER_NAME}, your food assistant (${state})`}
@@ -388,12 +389,33 @@ export function RajuCharacter({
                     stroke="#D9CBB8"
                     strokeWidth="1.5"
                   />
-                  <g transform="translate(0 66)">
+                  <g transform="translate(0 64)">
                     <g ref={handRRef} id="raju-hand-r">
+                      {/* Smooth wrist transition matching skin tone */}
                       <path
-                        d="M-11 -2 C-15 8 -14 24 -6 31 C0 36 10 34 13 24 C16 15 19 8 15 2 C12 -2 8 2 6 6 C4 0 -5 -4 -11 -2 Z"
+                        id="raju-wrist-r"
+                        d="M-7 -3 L7 -3 L9 8 L-8 8 Z"
                         fill="url(#rajuSkin)"
                       />
+                      {/* Natural palm */}
+                      <path
+                        id="raju-palm-r"
+                        d="M-9 6 C-11 13 -9 22 -3 24 L6 24 C10 22 11 13 9 6 Z"
+                        fill="url(#rajuSkin)"
+                      />
+                      {/* Medial thumb */}
+                      <path
+                        id="raju-thumb-r"
+                        d="M-8 8 C-14 9 -17 15 -14 19 C-11 21 -7 18 -6 13 Z"
+                        fill="url(#rajuSkin)"
+                      />
+                      {/* 4 stepped organic fingers */}
+                      <g id="raju-fingers-r" fill="url(#rajuSkin)">
+                        <rect x="-7.5" y="21" width="3.8" height="12" rx="1.9" />
+                        <rect x="-3.1" y="22" width="3.9" height="14" rx="1.95" />
+                        <rect x="1.4" y="21.5" width="3.8" height="12.5" rx="1.9" />
+                        <rect x="5.7" y="20" width="3.5" height="10" rx="1.75" />
+                      </g>
                     </g>
                   </g>
                 </g>
@@ -421,12 +443,33 @@ export function RajuCharacter({
                     stroke="#D9CBB8"
                     strokeWidth="1.5"
                   />
-                  <g transform="translate(0 66)">
+                  <g transform="translate(0 64)">
                     <g ref={handLRef} id="raju-hand-l">
+                      {/* Smooth wrist transition matching skin tone */}
                       <path
-                        d="M11 -2 C15 8 14 24 6 31 C0 36 -10 34 -13 24 C-16 15 -19 8 -15 2 C-12 -2 -8 2 -6 6 C-4 0 5 -4 11 -2 Z"
+                        id="raju-wrist-l"
+                        d="M-7 -3 L7 -3 L8 8 L-9 8 Z"
                         fill="url(#rajuSkin)"
                       />
+                      {/* Natural palm */}
+                      <path
+                        id="raju-palm-l"
+                        d="M-9 6 C-11 13 -10 22 -6 24 L3 24 C9 22 11 13 9 6 Z"
+                        fill="url(#rajuSkin)"
+                      />
+                      {/* Medial thumb */}
+                      <path
+                        id="raju-thumb-l"
+                        d="M8 8 C14 9 17 15 14 19 C11 21 7 18 6 13 Z"
+                        fill="url(#rajuSkin)"
+                      />
+                      {/* 4 stepped organic fingers */}
+                      <g id="raju-fingers-l" fill="url(#rajuSkin)">
+                        <rect x="3.7" y="21" width="3.8" height="12" rx="1.9" />
+                        <rect x="-0.8" y="22" width="3.9" height="14" rx="1.95" />
+                        <rect x="-5.2" y="21.5" width="3.8" height="12.5" rx="1.9" />
+                        <rect x="-9.2" y="20" width="3.5" height="10" rx="1.75" />
+                      </g>
                     </g>
                   </g>
                 </g>

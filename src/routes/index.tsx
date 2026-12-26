@@ -1,12 +1,28 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Scene } from "@/components/twiggy/scene/Scene";
+import { LandingPage } from "@/components/landing/LandingPage";
 import { metadata } from "@/lib/metadata";
-import { ProtectedRoute } from "@/components/twiggy/protected-route";
+import { useApp } from "@/lib/store";
+
+function HomeRoute() {
+  const user = useApp((s) => s.user);
+  const loading = useApp((s) => s.sessionLoading);
+
+  if (loading) {
+    return (
+      <main className="auth-page" aria-busy="true">
+        <p className="muted">Checking your session…</p>
+      </main>
+    );
+  }
+  return user ? <Scene /> : <LandingPage />;
+}
+
 export const Route = createFileRoute("/")({
   head: () =>
     metadata(
-      "Your table is ready",
-      "Sit down with Raju, your friendly waiter. Just say what you are craving and he keeps it safe for your diet and allergens.",
+      "Twiggy Genie — Your AI Food Assistant",
+      "Meet Raju, your personal AI food assistant. Tell him what you're craving and discover safe, delicious meals matching your taste and budget.",
     ),
-  component: () => <ProtectedRoute><Scene /></ProtectedRoute>,
+  component: HomeRoute,
 });

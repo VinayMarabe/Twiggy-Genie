@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -13,6 +13,7 @@ import {
   Sparkles,
   ShieldAlert,
   UserRound,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -31,6 +32,7 @@ import {
 import { WAITER_NAME } from "@/lib/config";
 import { ambient } from "@/lib/ambient";
 import { blockedReason, restaurants } from "@/lib/api";
+import { buildGroupShareUrl, createGroupOrderAsync } from "@/lib/group-order";
 import { indiaClockTime, SKIN_TONES, usePrefs } from "@/lib/prefs";
 import { useApp } from "@/lib/store";
 import { browserVoiceOutput, type VoiceLang } from "@/lib/voice";
@@ -42,16 +44,23 @@ import { Logo } from "../brand";
 import { resetContextualHints } from "../ContextualHint";
 import { BillSlip } from "./BillSlip";
 import { CaptionBar } from "./CaptionBar";
-import { KitchenNotesDrawer } from "./KitchenNotesDrawer";
-import { FirstLoginTour } from "./FirstLoginTour";
 import { KitchenWindow } from "./KitchenWindow";
 import { MenuBoard } from "./MenuBoard";
 import { MicButton, toggleMute } from "./MicButton";
 import { MicWave } from "./MicWave";
 import { ModeToggle, setMode } from "./ModeToggle";
 import { NotepadCart, NotepadPill } from "./NotepadCart";
-import { TranscriptDrawer } from "./TranscriptDrawer";
 import { RajuCharacter } from "../../Raju/RajuCharacter";
+
+const FirstLoginTour = lazy(() =>
+  import("./FirstLoginTour").then((m) => ({ default: m.FirstLoginTour })),
+);
+const TranscriptDrawer = lazy(() =>
+  import("./TranscriptDrawer").then((m) => ({ default: m.TranscriptDrawer })),
+);
+const KitchenNotesDrawer = lazy(() =>
+  import("./KitchenNotesDrawer").then((m) => ({ default: m.KitchenNotesDrawer })),
+);
 
 function togglePause() {
   const paused = !useVoice.getState().paused;
@@ -94,9 +103,35 @@ function useAmbience() {
 }
 
 function SceneHeader({ onTranscript, onNotes, onReplayTour }: { onTranscript: () => void; onNotes: () => void; onReplayTour: () => void }) {
+  const navigate = useNavigate();
   const user = useApp((s) => s.user);
+  const profile = useApp((s) => s.profile);
+  const cart = useApp((s) => s.cart);
   const logout = useApp((s) => s.logout);
   const { ambient: sound, skin, voiceLang, currentTime, update } = usePrefs();
+
+  const handleQuickGroupOrder = async () => {
+    const rest = restaurants.find((r) => r.id === cart.restaurantId);
+    const session = await createGroupOrderAsync({
+      hostName: user?.name || "Host",
+      city: profile.city || "Bengaluru",
+      restaurantId: cart.restaurantId,
+      restaurantName: rest?.name ?? null,
+      initialItems: cart.items.map((item) => ({
+        dish: item.dish,
+        quantity: item.quantity,
+        restaurantName: rest?.name,
+      })),
+    });
+    try {
+      await navigator.clipboard.writeText(buildGroupShareUrl(session));
+      toast.success("Group link copied! Opening group table.");
+    } catch {
+      toast.success("Group table created!");
+    }
+    await navigate({ to: "/group/$groupId", params: { groupId: session.id } });
+  };
+
   return (
     <header className="scene-top" data-tour="scene-header">
       <Link to="/chat" className="brand-link" aria-label="Twiggy Genie home">
@@ -106,6 +141,15 @@ function SceneHeader({ onTranscript, onNotes, onReplayTour }: { onTranscript: ()
         <KitchenWindow />
       </div>
       <nav aria-label="Scene tools">
+        <button
+          type="button"
+          className="scene-icon"
+          aria-label="Start group order"
+          title="Start group order with friends"
+          onClick={() => void handleQuickGroupOrder()}
+        >
+          <Users size={19} />
+        </button>
         <button type="button" className="scene-icon" aria-label="Kitchen notes" data-tour="kitchen-notes" onClick={onNotes}>
           <ChefHat size={19} />
         </button>
@@ -561,14 +605,18 @@ export function Scene() {
           </div>
         </DialogContent>
       </Dialog>
-      <FirstLoginTour
-        open={tourOpen}
-        userKey={userId ?? "guest"}
-        onOpenChange={setTourOpen}
-        onComplete={completeTour}
-      />
-      <TranscriptDrawer open={transcript} onOpenChange={setTranscript} />
-      <KitchenNotesDrawer open={notes} onOpenChange={setNotes} />
+      <Suspense fallback={null}>
+        {tourOpen && (
+          <FirstLoginTour
+            open={tourOpen}
+            userKey={userId ?? "guest"}
+            onOpenChange={setTourOpen}
+            onComplete={completeTour}
+          />
+        )}
+        {transcript && <TranscriptDrawer open={transcript} onOpenChange={setTranscript} />}
+        {notes && <KitchenNotesDrawer open={notes} onOpenChange={setNotes} />}
+      </Suspense>
       <SceneDialogs />
     </div>
   );

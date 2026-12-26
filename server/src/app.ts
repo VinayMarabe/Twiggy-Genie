@@ -2,6 +2,7 @@ import { Hono } from "hono";import { bodyLimit } from "hono/body-limit";import {
 import { indiaServiceTime, validServiceTime } from "./domain/restaurant-hours.js";
 import { getCatalogueDataset } from "./services/dataset.js";
 import * as regulars from "./services/regulars.js";
+import * as groups from "./services/groups.js";
 type User=SessionUser;type Env={Variables:{user:User}};
 export const app=new Hono<Env>();
 function boundedEnv(name:string,fallback:number,min:number,max:number){const n=Number(process.env[name]);return Number.isInteger(n)?Math.max(min,Math.min(max,n)):fallback;}
@@ -24,6 +25,9 @@ app.post("/api/auth/signup",registerHandler);
 app.post("/api/auth/login",loginHandler);
 app.post("/api/signup",async c=>{const b=z.object({email:z.string().email(),password:z.string().min(8),name:z.string().min(1),profile:z.unknown()}).parse(await c.req.json());return c.json({token:await signup(b.email,b.password,b.name,cleanProfile(b.profile)),expiresIn:86400},201);});
 app.post("/api/login",loginHandler);
+app.get("/api/groups/:id",async c=>{const g=await groups.getGroupOrder(c.req.param("id"));if(!g)throw new ApiError("NOT_FOUND","Group order not found");return c.json(g);});
+app.post("/api/groups/:id/items",async c=>{const b=z.object({participantName:z.string().trim().min(1).max(60),dishId:z.string().min(1),quantity:z.number().int().min(1).max(20).default(1)}).parse(await c.req.json());return c.json(await groups.addGroupOrderItem({groupId:c.req.param("id"),participantName:b.participantName,dishId:b.dishId,quantity:b.quantity}));});
+app.delete("/api/groups/:id/items/:itemId",async c=>c.json(await groups.removeGroupOrderItem(c.req.param("id"),c.req.param("itemId"))));
 app.use("/api/*",async(c,next)=>{if(c.req.path==="/api/eval/token")return next();const token=c.req.header("authorization")?.replace(/^Bearer\s+/i,"");if(!token)throw new ApiError("UNAUTHORIZED","Bearer token required");const user=await userFromToken(token);const currentTime=validServiceTime(c.req.header("x-twiggy-current-time"))??indiaServiceTime();c.set("user",{...user,profile:{...user.profile,currentTime}});await next();});
 app.post("/api/auth/logout",async c=>{const token=c.req.header("authorization")?.replace(/^Bearer\s+/i,"");if(token)await logout(token);return c.json({ok:true});});
 app.post("/api/chat",async c=>{
@@ -59,4 +63,6 @@ app.get("/api/regulars",async c=>c.json({regulars:await regulars.listRegulars(c.
 app.put("/api/regulars/:dishId",async c=>{const b=z.object({quantity:z.number().int().min(1).max(20),label:z.string().trim().max(80).default("")}).strict().parse(await c.req.json());return c.json(await regulars.saveRegular(c.get("user").id,c.get("user").profile,c.req.param("dishId"),b.quantity,b.label));});
 app.delete("/api/regulars/:dishId",async c=>c.json(await regulars.deleteRegular(c.get("user").id,c.req.param("dishId"))));
 app.post("/api/regulars/order",async c=>{const b=z.object({restaurantId:z.string().min(1).optional()}).strict().parse(await c.req.json());return c.json(await regulars.orderRegulars(c.get("user").id,c.get("user").profile,b.restaurantId));});
+app.post("/api/groups",async c=>{const u=c.get("user");const b=z.object({hostName:z.string().trim().min(1).max(80).optional(),city:z.string().trim().min(1).max(80).optional(),restaurantId:z.string().min(1).nullable().optional(),initialItems:z.array(z.object({dishId:z.string().min(1),quantity:z.number().int().min(1).max(20)})).max(30).optional()}).parse(await c.req.json());return c.json(await groups.createGroupOrder({hostUserId:u.id,hostName:b.hostName||u.name,city:b.city||u.profile.city,restaurantId:b.restaurantId??null,initialItems:b.initialItems}),201);});
+app.post("/api/groups/:id/merge",async c=>c.json(await groups.markGroupOrderMerged(c.req.param("id"),c.get("user").id)));
 app.get("/api/orders/:id/events",async c=>{const id=c.req.param("id"),u=c.get("user");const found=(await orders.listOrders(u.id)).find((x:any)=>String(x.id)===id);if(!found)throw new ApiError("NOT_FOUND","Order not found");return streamSSE(c,async stream=>{let last="";while(true){const current=(await orders.listOrders(u.id)).find((x:any)=>String(x.id)===id);if(!current)break;if(current.status!==last){await stream.writeSSE({event:"status",data:JSON.stringify({id,status:current.status})});last=current.status;}if(current.status==="DELIVERED"||current.status==="CANCELLED")break;await stream.sleep(2000);}});});

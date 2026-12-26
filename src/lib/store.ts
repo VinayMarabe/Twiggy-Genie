@@ -103,6 +103,26 @@ function withoutSpokenOrderReference(text: string) {
     .replace(/\s{2,}/g, " ")
     .trim();
 }
+const ackStorageKey = (userId: string) => `twiggy:acked-orders:${userId}`;
+
+function readAckedOrders(userId: string): string[] {
+  try {
+    const raw = localStorage.getItem(ackStorageKey(userId));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeAckedOrders(userId: string, ids: string[]) {
+  try {
+    localStorage.setItem(ackStorageKey(userId), JSON.stringify(ids));
+  } catch {
+    // Notification read state remains in memory if storage is unavailable.
+  }
+}
+
 interface AppState {
   user: User | null;
   sessionLoading: boolean;
@@ -118,6 +138,8 @@ interface AppState {
   amountSaidFor: string | null;
   activeOrder: Order | null;
   orders: Order[];
+  acknowledgedOrders: string[];
+  acknowledgeOrder: (orderId: string) => void;
   regulars: Regular[];
   regularsLoading: boolean;
   replacement: { dish: Dish; quantity: number } | null;
@@ -322,6 +344,26 @@ export const useApp = create<AppState>((set, get) => {
     amountSaidFor: null,
     activeOrder: null,
     orders: [],
+    acknowledgedOrders: [],
+    acknowledgeOrder: (orderId) => {
+      const userId = get().user?.id ?? "guest";
+      const nextAcked = [...new Set([...get().acknowledgedOrders, orderId])];
+      writeAckedOrders(userId, nextAcked);
+      set((state) => {
+        const nextActive =
+          state.activeOrder?.id === orderId &&
+          (state.activeOrder.status === "DELIVERED" || state.activeOrder.status === "CANCELLED")
+            ? state.orders.find(
+                (o) =>
+                  o.id !== orderId &&
+                  (o.status !== "DELIVERED" && o.status !== "CANCELLED"
+                    ? true
+                    : o.status === "DELIVERED" && !nextAcked.includes(o.id)),
+              ) ?? null
+            : state.activeOrder;
+        return { acknowledgedOrders: nextAcked, activeOrder: nextActive };
+      });
+    },
     regulars: [],
     regularsLoading: false,
     replacement: null,
@@ -340,24 +382,32 @@ export const useApp = create<AppState>((set, get) => {
     preferencesPromptOpen: false,
     tourReplayRequested: false,
     login: (user) => {
-      set({ user, profile: user.profile ?? { ...defaultProfile }, sessionLoading: false, orders: [], activeOrder: null, regulars: [] });
+      set({
+        user,
+        profile: user.profile ?? { ...defaultProfile },
+        sessionLoading: false,
+        orders: [],
+        activeOrder: null,
+        acknowledgedOrders: readAckedOrders(user.id),
+        regulars: [],
+      });
       void get().loadOrders();
       void get().loadRegulars();
     },
     restoreSession: async () => {
-      if (!backendAgentEnabled()) {
-        set({ user: null, sessionLoading: false });
-        return;
-      }
       set({ sessionLoading: true });
       try {
         const user = await api.restoreSession();
         if (user) {
-          set({ user, profile: user.profile ?? { ...defaultProfile } });
+          set({
+            user,
+            profile: user.profile ?? { ...defaultProfile },
+            acknowledgedOrders: readAckedOrders(user.id),
+          });
           await get().loadOrders();
           await get().loadRegulars();
         } else {
-          set({ user: null });
+          set({ user: null, acknowledgedOrders: [] });
         }
       } catch {
         set({ user: null });
@@ -370,8 +420,19 @@ export const useApp = create<AppState>((set, get) => {
         const orders = backendAgentEnabled()
           ? await loadBackendOrders(get().profile)
           : await api.orders();
+        const acked = get().acknowledgedOrders;
         const latestActive = orders.find((order) => order.status !== "DELIVERED" && order.status !== "CANCELLED");
-        set((state) => ({ orders, activeOrder: latestActive ?? state.activeOrder ?? orders[0] ?? null }));
+        const latestUnreadDelivered = orders.find(
+          (order) => order.status === "DELIVERED" && !acked.includes(order.id),
+        );
+        set((state) => ({
+          orders,
+          activeOrder:
+            latestActive ??
+            (state.activeOrder && !acked.includes(state.activeOrder.id) ? state.activeOrder : null) ??
+            latestUnreadDelivered ??
+            null,
+        }));
         for (const order of orders)
           if (order.status !== "DELIVERED" && order.status !== "CANCELLED") startOrderWatch(order.id);
       } catch {

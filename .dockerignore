@@ -9,3 +9,10 @@ dist
 server/dist
 server/eval/results.json
 server/eval/RESULTS.md
+public/assets
+tests
+test-results
+playwright-report
+.wrangler
+.tanstack
+.nitro

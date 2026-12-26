@@ -217,21 +217,53 @@ const seed: [string, number, number, boolean, 0 | 1 | 2 | 3, string[], boolean][
   ["Tandoori Roti", 6, 39, true, 0, ["gluten"], false],
   ["Midnight Veg Wrap", 7, 189, true, 2, ["gluten"], false],
 ];
+const dishPhotoIds: Record<string, string> = {
+  d0: "photo-1567188040759-fb8a883dc6d8", // Paneer Tikka
+  d1: "photo-1546833999-b9f581a1996d", // Dal Makhani
+  d2: "photo-1563379091339-03b21ab4a4f8", // Veg Dum Biryani
+  d3: "photo-1601050690597-df0568f70950", // Butter Naan
+  d4: "photo-1631452180519-c014fe946bc7", // Mild Paneer Curry
+  d5: "photo-1589302168068-964664d93dc0", // Hyderabadi Veg Biryani
+  d6: "photo-1563379091339-03b21ab4a4f8", // Chicken Dum Biryani
+  d7: "photo-1589302168068-964664d93dc0", // Egg Biryani
+  d8: "photo-1630383249896-424e482df921", // Masala Dosa
+  d9: "photo-1589301760014-d929f3979dbc", // Steamed Idli
+  d10: "photo-1630383249896-424e482df921", // Medu Vada
+  d11: "photo-1514432324607-a09d9b4aefdd", // Filter Coffee
+  d12: "photo-1546833999-b9f581a1996d", // Jain Thali
+  d13: "photo-1512621776951-a57141f2eefd", // Quinoa Garden Bowl
+  d14: "photo-1512621776951-a57141f2eefd", // Peanut Chikki Bowl
+  d15: "photo-1546069901-ba9599a7e63c", // Sesame Tofu Bowl
+  d16: "photo-1601050690597-df0568f70950", // Gulab Jamun
+  d17: "photo-1606313564200-e75d5e30476c", // Chocolate Brownie
+  d18: "photo-1563805042-7684c019e1cb", // Peanut Butter Sundae
+  d19: "photo-1563805042-7684c019e1cb", // Mango Kulfi
+  d20: "photo-1606491956689-2ea866880c84", // Pav Bhaji
+  d21: "photo-1606491956689-2ea866880c84", // Vada Pav
+  d22: "photo-1599487488170-d11ec9c172f0", // Chicken Tikka
+  d23: "photo-1601050690597-df0568f70950", // Tandoori Roti
+  d24: "photo-1626700051175-6818013e1d4f", // Midnight Veg Wrap
+};
+
 const demoDishes: Dish[] = seed.map(
-  ([name, r, price, isVeg, spiceLevel, allergens, jainFriendly], i) => ({
-    id: `d${i}`,
-    restaurantId: `r${r}`,
-    name,
-    price,
-    isVeg,
-    spiceLevel,
-    allergens,
-    jainFriendly,
-    prepMinutes: 18 + (i % 5) * 2,
-    rating: 4.4 + (i % 3) * 0.1,
-    description: `Freshly prepared ${name.toLowerCase()}, made with carefully selected ingredients and a little love.`,
-    image: `https://images.unsplash.com/${foodPhotos[i % 5]}?auto=format&fit=crop&w=500&q=80`,
-  }),
+  ([name, r, price, isVeg, spiceLevel, allergens, jainFriendly], i) => {
+    const id = `d${i}`;
+    const photo = dishPhotoIds[id] ?? foodPhotos[i % foodPhotos.length];
+    return {
+      id,
+      restaurantId: `r${r}`,
+      name,
+      price,
+      isVeg,
+      spiceLevel,
+      allergens,
+      jainFriendly,
+      prepMinutes: 18 + (i % 5) * 2,
+      rating: 4.4 + (i % 3) * 0.1,
+      description: `Freshly prepared ${name.toLowerCase()}, made with carefully selected ingredients and a little love.`,
+      image: `https://images.unsplash.com/${photo}?auto=format&fit=crop&w=500&q=80`,
+    };
+  },
 );
 const sourceDishPhotos = [
   "photo-1631452180519-c014fe946bc7",
