@@ -1,5 +1,7 @@
 # Twiggy Genie
 [![M8ven Score](https://m8ven.ai/badge/mcp/vinaymarabe/twiggy-genie)](https://m8ven.ai/mcp/vinaymarabe/twiggy-genie?s=readme)
+
+
 Twiggy Genie is a food-ordering demo with a React frontend, a Hono commerce API, a Genie agent that streams typed events, and an authenticated MCP endpoint. The backend enforces dietary/allergen guardrails and the preview-confirmation flow. The frontend uses `VITE_API_BASE_URL` to select the HTTP API; without it, the demo uses its local mock.
 
 ## URLs
